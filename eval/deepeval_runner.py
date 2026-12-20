@@ -10,10 +10,17 @@ Modes:
 
 Every judge call spends quota, so the CLI needs an explicit --live. A missing, NaN or errored judge
 score counts as FLAGGED (fail closed), and any judge error makes the run INVALID.
+
+The judge runs on Groq (an allowlisted model from eval/judge_pacing.JUDGE_PROFILES), never on
+Gemini, so judging does not spend the quota of the pipeline under test. Every judge call is paced
+against the profile's per-minute limits. When the daily quota runs out, the runner saves its
+progress and exits with EXIT_RESUMABLE; running the same command again resumes from there.
 """
 from __future__ import annotations
 
 import argparse
+import hashlib
+import importlib.metadata
 import json
 import logging
 import math
@@ -34,6 +41,14 @@ for _p in (BASE_DIR, BASE_DIR / "backend"):
 os.environ.setdefault("DEEPEVAL_TELEMETRY_OPT_OUT", "YES")
 
 from app.config import settings  # noqa: E402
+from eval.judge_pacing import (  # noqa: E402
+    JUDGE_PROFILES,
+    JudgeLimits,
+    JudgeQuotaExhausted,
+    RateLimiter,
+    estimate_tokens,
+    paced_call,
+)
 
 logger = logging.getLogger("deepeval_runner")
 
@@ -43,12 +58,16 @@ DEFAULT_GUARDRAIL_OUT = BASE_DIR / "eval" / "results" / "deepeval_guardrail.json
 DEFAULT_LEAF_OUT = BASE_DIR / "eval" / "results" / "leaf_groundedness.json"
 
 FAITHFULNESS_THRESHOLD = 0.8
-# Free-tier models with a 20 requests/day cap: 30 items need well over 100 judge calls (handoff section 7).
-_QUOTA_STARVED_JUDGE = re.compile(r"gemini[-/]2\.5-flash(-lite)?\b", re.IGNORECASE)
 # FaithfulnessMetric (about 4 calls) + HallucinationMetric without reasons (about 1)
 JUDGE_CALLS_PER_ITEM = 5
+# gpt-oss judges think before answering; low effort keeps reasoning tokens inside the per-minute budget.
+JUDGE_REASONING_EFFORT = "low"
+# The daily judge quota ran out: progress is saved and the same command resumes it.
+EXIT_RESUMABLE = 3
 
 LEAF_AGENT = "factcheck_judge"
+
+_GEMINI_JUDGE = re.compile(r"gemini", re.IGNORECASE)
 
 
 def is_flagged(faithfulness: Optional[float]) -> bool:
@@ -56,10 +75,56 @@ def is_flagged(faithfulness: Optional[float]) -> bool:
     return not (faithfulness is not None and math.isfinite(faithfulness) and faithfulness >= FAITHFULNESS_THRESHOLD)
 
 
+def _build_paced_groq_judge(model_name: str, limits: JudgeLimits, api_key: str):
+    """deepeval's LiteLLMModel with every call paced and 429-aware (deepeval does not retry LiteLLM errors)."""
+    from deepeval.models import LiteLLMModel
+
+    class PacedLiteLLMJudge(LiteLLMModel):
+        def __init__(self) -> None:
+            # api_key is always passed: with none, LiteLLMModel falls back to GOOGLE_API_KEY.
+            super().__init__(model=model_name, api_key=api_key, temperature=0.0,
+                             generation_kwargs={"reasoning_effort": JUDGE_REASONING_EFFORT})
+            self.limiter = RateLimiter(limits)
+            self._last_usage: Optional[int] = None
+
+        def _parse_response(self, response: Any, schema: Any):
+            usage = getattr(response, "usage", None)
+            total = getattr(usage, "total_tokens", None)
+            self._last_usage = int(total) if isinstance(total, (int, float)) else None
+            return super()._parse_response(response, schema)
+
+        def generate(self, prompt: str, schema: Any = None, audio: Any = None):
+            # Pacing sits outside deepeval's per-attempt timeout, so a wait never counts as a timeout.
+            def attempt():
+                self._last_usage = None
+                return LiteLLMModel.generate(self, prompt, schema, audio), self._last_usage
+
+            return paced_call(attempt, limiter=self.limiter, est_tokens=estimate_tokens(str(prompt)))
+
+        async def a_generate(self, prompt: str, schema: Any = None, audio: Any = None):
+            # Deliberately synchronous: calls stay one at a time, so the limiter and _last_usage are
+            # never shared between threads. It blocks the event loop (pacing waits included), so an
+            # outer asyncio deadline could not cancel it; the runner uses async_mode=False anyway.
+            return self.generate(prompt, schema, audio)
+
+        def generate_raw_response(self, *args: Any, **kwargs: Any):
+            raise NotImplementedError("unpaced judge call: wrap it with paced_call before a metric uses it")
+
+        async def a_generate_raw_response(self, *args: Any, **kwargs: Any):
+            raise NotImplementedError("unpaced judge call: wrap it with paced_call before a metric uses it")
+
+        def generate_samples(self, *args: Any, **kwargs: Any):
+            raise NotImplementedError("unpaced judge call: wrap it with paced_call before a metric uses it")
+
+    return PacedLiteLLMJudge()
+
+
 def get_judge_model():
     """
     Instantiate the judge model from settings.eval_judge_model (Decision D6).
-    Refuses to run if eval_judge_model is None or a 20-requests-per-day free-tier model.
+
+    Refuses an unset model, any Gemini model (judging would spend the quota of the pipeline under
+    test), any model outside the JUDGE_PROFILES allowlist, and a missing GROQ_API_KEY.
     """
     model_name = settings.eval_judge_model
     if not model_name:
@@ -67,15 +132,18 @@ def get_judge_model():
             "settings.eval_judge_model is None (Decision D6). "
             "Please configure EVAL_JUDGE_MODEL to run DeepEval evaluations."
         )
-    if _QUOTA_STARVED_JUDGE.search(model_name):
+    allowed = ", ".join(sorted(JUDGE_PROFILES))
+    if _GEMINI_JUDGE.search(model_name):
         raise ValueError(
-            f"EVAL_JUDGE_MODEL={model_name!r} has a 20 RPD free-tier cap; a run needs about "
-            f"{JUDGE_CALLS_PER_ITEM * 30} calls. Use gemini/gemini-3.1-flash-lite and disclose self-judging."
+            f"EVAL_JUDGE_MODEL={model_name!r} is a Gemini model: judging would spend the pipeline's Gemini "
+            f"quota and grade its own output. Use a Groq judge: {allowed}."
         )
-
-    from deepeval.models import LiteLLMModel
-    # LiteLLM's gemini provider reads GEMINI_API_KEY; app.config only exports GOOGLE_API_KEY.
-    return LiteLLMModel(model=model_name, api_key=settings.gemini_api_key or None, temperature=0.0)
+    limits = JUDGE_PROFILES.get(model_name)
+    if limits is None:
+        raise ValueError(f"EVAL_JUDGE_MODEL={model_name!r} is not in the judge allowlist ({allowed}).")
+    if not settings.groq_api_key:
+        raise ValueError("GROQ_API_KEY is not set; the Groq judge needs its own key.")
+    return _build_paced_groq_judge(model_name, limits, settings.groq_api_key)
 
 
 def _judge_label(judge: Any) -> str:
@@ -208,15 +276,42 @@ def _score_items(
     delay_s: float,
     on_item: Optional[Callable[[List[Dict[str, Any]]], None]],
     describe: Callable[[Dict[str, Any]], Dict[str, Any]],
+    done: Optional[List[Dict[str, Any]]] = None,
 ) -> List[Dict[str, Any]]:
-    scored: List[Dict[str, Any]] = []
-    for item in items:
+    """
+    Judge every item not already in `done` (rows from an earlier, interrupted run of the same job).
+    `on_item` gets every row known so far after each judged item. JudgeQuotaExhausted is not an
+    item failure: it propagates, and the item is judged again on resume.
+    """
+    done_by_id = {r["id"]: r for r in done or [] if r.get("id") and not r.get("judge_error")
+                  and isinstance(r.get("faithfulness"), (int, float)) and math.isfinite(r["faithfulness"])}
+    limiter = getattr(judge, "limiter", None)
+    rows: Dict[int, Dict[str, Any]] = {}
+    pending: List[Tuple[int, Dict[str, Any]]] = []
+    for i, item in enumerate(items):
+        item_id = item.get("id")
+        if item_id and item_id in done_by_id:
+            # Recompute the flag rather than trust the saved one: the rule may have changed or the file been edited.
+            reused = done_by_id[item_id]
+            rows[i] = {**reused, "flagged": is_flagged(reused.get("faithfulness"))}
+        else:
+            pending.append((i, item))
+
+    def ordered() -> List[Dict[str, Any]]:
+        return [rows[i] for i in sorted(rows)]
+
+    for i, item in pending:
+        if limiter is not None:
+            # Do not start an item the day's quota cannot finish: its first calls would be wasted.
+            limiter.ensure_room_for(JUDGE_CALLS_PER_ITEM)
         fields = describe(item)
         row = {**fields["row"]}
         try:
             faith, hallu, reason = _judge_item(item, judge, fields["claim"], fields["actual_output"],
                                                fields["snippets"])
             row.update(faithfulness=faith, hallucination=hallu, reason=reason)
+        except JudgeQuotaExhausted:
+            raise
         except Exception as exc:  # noqa: BLE001 - a judge failure is a recorded, flagged item
             logger.error("judge failed on %s: %s", row.get("id"), exc)
             row.update(faithfulness=None, hallucination=None, reason="",
@@ -224,12 +319,12 @@ def _score_items(
         if "judge_error" not in row and (row["faithfulness"] is None or not math.isfinite(row["faithfulness"])):
             row["judge_error"] = "judge returned no finite faithfulness score"
         row["flagged"] = is_flagged(row["faithfulness"])
-        scored.append(row)
+        rows[i] = row
         if on_item:
-            on_item(scored)
+            on_item(ordered())
         if delay_s > 0:
             time.sleep(delay_s)
-    return scored
+    return ordered()
 
 
 def _disclosure(judge: Any, scored: List[Dict[str, Any]]) -> Dict[str, Any]:
@@ -275,6 +370,7 @@ def score_guardrail(
     judge: Any = None,
     delay_s: float = 0.0,
     on_item: Optional[Callable[[List[Dict[str, Any]]], None]] = None,
+    done: Optional[List[Dict[str, Any]]] = None,
 ) -> Dict[str, Any]:
     """
     Score the hallucination guardrail dataset. Flagging rule: faithfulness < 0.8, fail closed
@@ -282,7 +378,7 @@ def score_guardrail(
     """
     if judge is None:
         judge = get_judge_model()
-    scored = _score_items(items, judge, delay_s, on_item, _describe_guardrail)
+    scored = _score_items(items, judge, delay_s, on_item, _describe_guardrail, done)
 
     poisoned = [x for x in scored if x["is_hallucinated"]]
     clean = [x for x in scored if not x["is_hallucinated"]]
@@ -306,11 +402,12 @@ def score_leaf_groundedness(
     judge: Any = None,
     delay_s: float = 0.0,
     on_item: Optional[Callable[[List[Dict[str, Any]]], None]] = None,
+    done: Optional[List[Dict[str, Any]]] = None,
 ) -> Dict[str, Any]:
     """Score agent explanations from live transcripts for groundedness (fail closed)."""
     if judge is None:
         judge = get_judge_model()
-    scored = _score_items(items, judge, delay_s, on_item, _describe_leaf)
+    scored = _score_items(items, judge, delay_s, on_item, _describe_leaf, done)
 
     total = len(scored)
     unsupported = sum(1 for x in scored if x["flagged"])
@@ -326,13 +423,82 @@ def score_leaf_groundedness(
     }
 
 
-def _writer(path: Path) -> Callable[[List[Dict[str, Any]]], None]:
+def input_sha256(items: List[Dict[str, Any]]) -> str:
+    """Identifies the job's inputs, so a partial is only resumed against the same items."""
+    return hashlib.sha256(json.dumps(items, sort_keys=True, ensure_ascii=False).encode("utf-8")).hexdigest()
+
+
+def _partial_path(out_path: Path) -> Path:
+    return out_path.with_name(out_path.stem + ".partial.json")
+
+
+def _deepeval_version() -> str:
+    try:
+        return importlib.metadata.version("deepeval")
+    except importlib.metadata.PackageNotFoundError:
+        return "unknown"
+
+
+def job_header(mode: str, judge: Any, items: List[Dict[str, Any]]) -> Dict[str, Any]:
+    """Everything a saved row's score depends on. A partial is only resumed when all of it matches."""
+    return {
+        "mode": mode,
+        "judge_model": _judge_label(judge),
+        "input_sha256": input_sha256(items),
+        "faithfulness_threshold": FAITHFULNESS_THRESHOLD,
+        "reasoning_effort": JUDGE_REASONING_EFFORT,
+        "deepeval_version": _deepeval_version(),
+    }
+
+
+def _fresh_resume_state() -> Dict[str, int]:
+    return {"resumed_sessions": 0, "judge_errors_retried": 0}
+
+
+def _writer(path: Path, header: Dict[str, Any], state: Dict[str, int]) -> Callable[[List[Dict[str, Any]]], None]:
     """Persist partial results after every item so a crash or a 429 keeps what quota already paid for."""
     def write(scored: List[Dict[str, Any]]) -> None:
         path.parent.mkdir(parents=True, exist_ok=True)
-        partial = path.with_name(path.stem + ".partial.json")
-        partial.write_text(json.dumps({"status": "PARTIAL", "items": scored}, indent=2), encoding="utf-8")
+        target = _partial_path(path)
+        tmp = target.with_name(target.name + ".tmp")
+        # Write then rename, so an interrupted write never leaves a truncated partial behind.
+        tmp.write_text(json.dumps({"status": "PARTIAL", **header, **state, "items": scored}, indent=2),
+                       encoding="utf-8")
+        os.replace(tmp, target)
     return write
+
+
+class CorruptPartial(ValueError):
+    """The saved partial result cannot be read."""
+
+
+def _resume(partial: Path, header: Dict[str, Any]) -> Optional[Tuple[List[Dict[str, Any]], Dict[str, int]]]:
+    """
+    Rows to reuse from an earlier run of the same job, plus the resume counts to carry forward;
+    None when the partial belongs to another job. Rows with a judge error are judged again, and
+    that retry is counted so the final result still discloses it.
+    """
+    try:
+        data = json.loads(partial.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        raise CorruptPartial(str(exc)) from exc
+    if not isinstance(data, dict):
+        raise CorruptPartial("not a JSON object")
+    if any(data.get(key) != value for key, value in header.items()):
+        return None
+    try:
+        saved = data.get("items") or []
+        if not isinstance(saved, list) or not all(isinstance(r, dict) for r in saved):
+            raise ValueError("items is not a list of objects")
+        rows = [r for r in saved if r.get("id") and not r.get("judge_error")]
+        state = {
+            "resumed_sessions": int(data.get("resumed_sessions", 0)) + 1,
+            "judge_errors_retried": int(data.get("judge_errors_retried", 0))
+            + sum(1 for r in saved if r.get("judge_error")),
+        }
+    except (TypeError, ValueError) as exc:
+        raise CorruptPartial(str(exc)) from exc
+    return rows, state
 
 
 def main(argv: Optional[List[str]] = None) -> None:
@@ -343,12 +509,14 @@ def main(argv: Optional[List[str]] = None) -> None:
                         help="path to explanation_hallucination_set.json (guardrail mode)")
     parser.add_argument("--transcript", type=Path, default=DEFAULT_TRANSCRIPT,
                         help="path to leaf_transcript.jsonl (leaf mode)")
-    parser.add_argument("--delay", type=float, default=5.0,
-                        help="delay in seconds between sequential evaluations (15 RPM free tier)")
+    parser.add_argument("--delay", type=float, default=0.0,
+                        help="extra seconds between items; every judge call is already paced to the judge's limits")
     parser.add_argument("--output", type=Path, default=None,
                         help="output path for the results JSON")
     parser.add_argument("--live", action="store_true",
                         help="actually call the judge model (spends quota; needs lead approval)")
+    parser.add_argument("--fresh", action="store_true",
+                        help="ignore an existing partial result and start over")
     args = parser.parse_args(argv)
 
     if args.mode == "guardrail":
@@ -364,17 +532,64 @@ def main(argv: Optional[List[str]] = None) -> None:
 
     estimate = len(items) * JUDGE_CALLS_PER_ITEM
     if not args.live:
-        print(f"Refusing to run without --live: {len(items)} items need about {estimate} judge calls "
+        limits = JUDGE_PROFILES.get(settings.eval_judge_model or "")
+        days = f", about {math.ceil(estimate / limits.rpd)} day(s) of free-tier quota" if limits else ""
+        print(f"Refusing to run without --live: {len(items)} items need about {estimate} judge calls{days} "
               f"(judge: {settings.eval_judge_model}). Quota is gated; get the lead's approval first.")
         sys.exit(2)
 
+    ids = [item.get("id") for item in items]
+    if not all(ids) or len(set(ids)) != len(ids):
+        print("Every item needs a unique, non-empty id so an interrupted run can resume; fix the input.")
+        sys.exit(2)
+
     judge = get_judge_model()
-    print(f"Running {args.mode} on {len(items)} items, about {estimate} judge calls, delay={args.delay}s...")
+    header = job_header(args.mode, judge, items)
+    partial = _partial_path(out_path)
+    if args.fresh:
+        partial.unlink(missing_ok=True)
+    done: List[Dict[str, Any]] = []
+    state = _fresh_resume_state()
+    if partial.exists():
+        try:
+            resumed = _resume(partial, header)
+        except CorruptPartial as exc:
+            print(f"{partial} cannot be read ({exc}). Pass --fresh to start over.")
+            sys.exit(2)
+        if resumed is None:
+            print(f"{partial} is from another judge, mode, input or scoring setup. "
+                  f"Delete it or pass --fresh to start over.")
+            sys.exit(2)
+        done, state = resumed
+        print(f"Resuming: {len(done)} of {len(items)} items already judged"
+              f" ({state['judge_errors_retried']} judge error(s) to judge again).")
+
+    left = len(items) - len(done)
+    print(f"Running {args.mode} on {left} items, about {left * JUDGE_CALLS_PER_ITEM} judge calls "
+          f"(judge {header['judge_model']})...")
     scorer = score_guardrail if args.mode == "guardrail" else score_leaf_groundedness
-    results = scorer(items, judge=judge, delay_s=args.delay, on_item=_writer(out_path))
+    write_partial = _writer(out_path, header, state)
+    # Save this session's state up front, so a session that stops before finishing an item still counts.
+    write_partial(done)
+    try:
+        results = scorer(items, judge=judge, delay_s=args.delay, on_item=write_partial, done=done)
+    except JudgeQuotaExhausted as exc:
+        print(f"Judge quota reached: {exc}. Progress is saved in {partial}; "
+              f"run the same command again (after the quota resets) to resume.")
+        sys.exit(EXIT_RESUMABLE)
+    # A resumed run discloses that it was resumed and how many judge errors it judged again.
+    results.update(state)
+    # The job header (input hash, threshold, effort, deepeval version) ties the result to its dataset and rule.
+    results.update(header)
     out_path.parent.mkdir(parents=True, exist_ok=True)
     out_path.write_text(json.dumps(results, indent=2), encoding="utf-8")
-    out_path.with_name(out_path.stem + ".partial.json").unlink(missing_ok=True)
+    if results["status"] == "OK":
+        partial.unlink(missing_ok=True)
+    else:
+        # Keep the paid-for rows: the next run judges only the items that errored.
+        write_partial(results["items"])
+        print(f"{results['judge_errors']} item(s) had a judge error; run the same command again to judge "
+              f"only those (progress kept in {partial}).")
     print(f"Results saved to {out_path} (status {results['status']}, judge {results['judge_model']}, "
           f"self-judging: {results['self_judging']})")
     if args.mode == "guardrail":

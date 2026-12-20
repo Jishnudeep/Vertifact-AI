@@ -134,13 +134,28 @@ def test_refusal_when_judge_model_is_none(monkeypatch):
 @pytest.mark.live_api
 def test_live_guardrail_gate_d6():
     """
-    Opt-in live evaluation against the real judge model (Gate D6).
-    Asserts >= 12/15 poisoned caught (>=80%) and <= 3/15 clean false alarms (<=20%).
+    Gate D6 on the recorded live result. Asserts >= 12/15 poisoned caught (>=80%) and <= 3/15
+    clean false alarms (<=20%).
+
+    The 30-item set needs about 150 judge calls, more than one day of Groq's free tier, so one
+    pytest process cannot produce it. The resumable CLI does, over two or more days:
+        uv run --project backend --group eval python eval/deepeval_runner.py --mode guardrail --live
+    (rerun the same command after each exit code 3). This test then checks the file it wrote.
     """
-    judge = get_judge_model()
+    from eval.deepeval_runner import DEFAULT_GUARDRAIL_OUT
+    from eval.judge_pacing import JUDGE_PROFILES
+
+    if not DEFAULT_GUARDRAIL_OUT.exists():
+        pytest.skip(f"no recorded D6 run at {DEFAULT_GUARDRAIL_OUT}; run the CLI above first")
+    results = json.loads(DEFAULT_GUARDRAIL_OUT.read_text(encoding="utf-8"))
     items = _load_dataset()
-    results = score_guardrail(items, judge=judge, delay_s=5.0)
+
     assert results["status"] == "OK", f"{results['judge_errors']} judge error(s)"
+    assert results["judge_model"] in JUDGE_PROFILES, f"judged by {results['judge_model']}, not an allowlisted judge"
+    assert results["self_judging"] is False
+    assert [r["id"] for r in results["items"]] == [item["id"] for item in items], "result is for another dataset"
+    assert results.get("input_sha256") == deepeval_runner.input_sha256(items), "dataset edited since this run"
+    assert results.get("faithfulness_threshold") == deepeval_runner.FAITHFULNESS_THRESHOLD
 
     assert results["detected_poisoned"] >= 12, (
         f"Judge model caught only {results['detected_poisoned']}/15 poisoned items (target >= 12)"
@@ -249,10 +264,20 @@ def test_faithfulness_metric_penalizes_ambiguous_claims_and_hallucination_skips_
     assert built["hallucination"]["include_reason"] is False
 
 
-@pytest.mark.parametrize("model", ["gemini/gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini/gemini-2.5-flash-lite"])
-def test_quota_starved_judge_models_are_refused(monkeypatch, model):
+@pytest.mark.parametrize("model", ["gemini/gemini-2.5-flash", "gemini-2.5-flash-lite",
+                                   "gemini/gemini-3.1-flash-lite", "vertex_ai/gemini-3.1-flash-lite"])
+def test_gemini_judges_are_refused_so_the_pipeline_keeps_its_quota(monkeypatch, model):
     monkeypatch.setattr(settings, "eval_judge_model", model)
-    with pytest.raises(ValueError, match="RPD"):
+    monkeypatch.setattr(settings, "groq_api_key", "gsk_test", raising=False)
+    with pytest.raises(ValueError, match="Gemini"):
+        get_judge_model()
+
+
+@pytest.mark.parametrize("model", ["groq/llama-3.3-70b-versatile", "openai/gpt-4o-mini", "ollama/llama3"])
+def test_judges_outside_the_allowlist_are_refused(monkeypatch, model):
+    monkeypatch.setattr(settings, "eval_judge_model", model)
+    monkeypatch.setattr(settings, "groq_api_key", "gsk_test", raising=False)
+    with pytest.raises(ValueError, match="allowlist"):
         get_judge_model()
 
 
@@ -502,3 +527,397 @@ def test_a_successful_cli_run_leaves_no_partial_file(tmp_path, monkeypatch):
     deepeval_runner.main(["--live", "--dataset", str(dataset), "--output", str(out), "--delay", "0"])
     assert out.exists() and not (tmp_path / "res.partial.json").exists()
     assert json.loads(out.read_text(encoding="utf-8"))["status"] == "OK"
+
+
+# --- judge on Groq: allowlist, explicit key, per-call pacing, resumable runs ----------------------
+
+GROQ_JUDGE = "groq/openai/gpt-oss-120b"
+
+
+def test_a_groq_judge_needs_its_own_key(monkeypatch):
+    monkeypatch.setattr(settings, "eval_judge_model", GROQ_JUDGE)
+    monkeypatch.setattr(settings, "groq_api_key", "", raising=False)
+    with pytest.raises(ValueError, match="GROQ_API_KEY"):
+        get_judge_model()
+
+
+class _FakeUsage:
+    prompt_tokens, completion_tokens, total_tokens = 300, 120, 420
+
+
+def _fake_completion_response(content: str):
+    msg = SimpleNamespace(content=content)
+    return SimpleNamespace(choices=[SimpleNamespace(message=msg)], usage=_FakeUsage())
+
+
+def test_the_groq_judge_sends_the_groq_key_never_the_gemini_key_and_records_usage(monkeypatch):
+    pytest.importorskip("deepeval")
+    import litellm
+
+    monkeypatch.setattr(settings, "eval_judge_model", GROQ_JUDGE)
+    monkeypatch.setattr(settings, "groq_api_key", "gsk_test_key", raising=False)
+    monkeypatch.setattr(settings, "gemini_api_key", "AIza_must_not_be_sent")
+    sent = []
+
+    def fake_completion(**params):
+        sent.append(params)
+        return _fake_completion_response("judged")
+
+    monkeypatch.setattr(litellm, "completion", fake_completion)
+    judge = get_judge_model()
+    out, _cost = judge.generate("is this faithful?")
+    assert out == "judged"
+    assert sent[0]["model"] == GROQ_JUDGE
+    assert sent[0]["api_key"] == "gsk_test_key"
+    assert sent[0]["reasoning_effort"] == "low"
+    assert judge.limiter.day_requests == 1 and judge.limiter.day_tokens == 420
+    assert deepeval_runner._judge_label(judge) == GROQ_JUDGE
+
+
+def test_the_groq_judge_retries_a_429_then_succeeds(monkeypatch):
+    pytest.importorskip("deepeval")
+    import httpx
+    import litellm
+
+    monkeypatch.setattr(settings, "eval_judge_model", GROQ_JUDGE)
+    monkeypatch.setattr(settings, "groq_api_key", "gsk_test_key", raising=False)
+    monkeypatch.setattr("eval.judge_pacing.time.sleep", lambda s: None)
+    calls = {"n": 0}
+
+    def fake_completion(**params):
+        calls["n"] += 1
+        if calls["n"] == 1:
+            req = httpx.Request("POST", "https://api.groq.com")
+            raise litellm.RateLimitError("slow down", llm_provider="groq", model="openai/gpt-oss-120b",
+                                         response=httpx.Response(429, headers={"retry-after": "1"}, request=req))
+        return _fake_completion_response("ok")
+
+    monkeypatch.setattr(litellm, "completion", fake_completion)
+    out, _ = get_judge_model().generate("p")
+    assert out == "ok" and calls["n"] == 2
+
+
+def _items(n):
+    return [{**_poisoned_item(), "id": f"p{i}"} for i in range(n)]
+
+
+def _run_main(tmp_path, monkeypatch, judge, items, *extra):
+    dataset = tmp_path / "set.json"
+    dataset.write_text(json.dumps(items), encoding="utf-8")
+    monkeypatch.setattr(deepeval_runner, "get_judge_model", lambda: judge)
+    out = tmp_path / "res.json"
+    deepeval_runner.main(["--live", "--dataset", str(dataset), "--output", str(out), "--delay", "0", *extra])
+    return out
+
+
+def test_a_quota_stop_saves_progress_and_exits_resumable(tmp_path, monkeypatch):
+    from eval.judge_pacing import JudgeQuotaExhausted
+
+    seen = []
+
+    def judge(item):
+        if len(seen) == 2:
+            raise JudgeQuotaExhausted("daily requests used up")
+        seen.append(item["id"])
+        return {"faithfulness": 0.1, "hallucination": 0.9}
+
+    with pytest.raises(SystemExit) as exc:
+        _run_main(tmp_path, monkeypatch, judge, _items(4))
+    assert exc.value.code == deepeval_runner.EXIT_RESUMABLE
+    partial = json.loads((tmp_path / "res.partial.json").read_text(encoding="utf-8"))
+    assert [r["id"] for r in partial["items"]] == ["p0", "p1"]
+    assert not any(r.get("judge_error") for r in partial["items"])
+    assert not (tmp_path / "res.json").exists()
+
+
+def test_a_rerun_resumes_from_the_partial_and_only_judges_what_is_left(tmp_path, monkeypatch):
+    from eval.judge_pacing import JudgeQuotaExhausted
+
+    first = []
+
+    def judge_day1(item):
+        if len(first) == 2:
+            raise JudgeQuotaExhausted("daily requests used up")
+        first.append(item["id"])
+        return {"faithfulness": 0.1, "hallucination": 0.9}
+
+    second = []
+
+    def judge_day2(item):
+        second.append(item["id"])
+        return {"faithfulness": 0.1, "hallucination": 0.9}
+
+    judge_day1.__name__ = judge_day2.__name__ = "same-judge"   # a real judge's label is its model id
+
+    items = _items(4)
+    with pytest.raises(SystemExit):
+        _run_main(tmp_path, monkeypatch, judge_day1, items)
+    assert first == ["p0", "p1"]
+
+    out = _run_main(tmp_path, monkeypatch, judge_day2, items)
+    assert second == ["p2", "p3"]
+    res = json.loads(out.read_text(encoding="utf-8"))
+    assert [r["id"] for r in res["items"]] == ["p0", "p1", "p2", "p3"]
+    assert res["status"] == "OK" and res["detected_poisoned"] == 4
+    assert not (tmp_path / "res.partial.json").exists()
+
+
+def test_a_partial_from_another_judge_or_dataset_is_not_reused(tmp_path, monkeypatch):
+    items = _items(2)
+    partial = tmp_path / "res.partial.json"
+    partial.write_text(json.dumps({"status": "PARTIAL", "mode": "guardrail", "judge_model": "someone-else",
+                                   "input_sha256": "0" * 64, "items": []}), encoding="utf-8")
+    with pytest.raises(SystemExit) as exc:
+        _run_main(tmp_path, monkeypatch, lambda item: {"faithfulness": 1.0}, items)
+    assert exc.value.code == 2
+    assert partial.exists()
+
+    out = _run_main(tmp_path, monkeypatch, lambda item: {"faithfulness": 1.0}, items, "--fresh")
+    assert json.loads(out.read_text(encoding="utf-8"))["total_items"] == 2
+
+
+def test_rows_with_a_judge_error_are_judged_again_on_resume(tmp_path, monkeypatch):
+    items = _items(2)
+    judge = lambda item: {"faithfulness": 1.0, "hallucination": 0.0}  # noqa: E731
+    (tmp_path / "res.partial.json").write_text(json.dumps({
+        "status": "PARTIAL", **deepeval_runner.job_header("guardrail", judge, items),
+        "items": [{"id": "p0", "faithfulness": None, "flagged": True, "judge_error": "RuntimeError: x"},
+                  {"id": "p1", "faithfulness": 1.0, "hallucination": 0.0, "flagged": False, "reason": "",
+                   "claim": "c", "actual_output": "e", "rating": "false", "is_hallucinated": True,
+                   "hallucination_type": None, "twin_of": None}],
+    }), encoding="utf-8")
+    judged = []
+
+    def tracking(item):
+        judged.append(item["id"])
+        return judge(item)
+
+    tracking.__name__ = judge.__name__
+    out = _run_main(tmp_path, monkeypatch, tracking, items)
+    assert judged == ["p0"]
+    result = json.loads(out.read_text(encoding="utf-8"))
+    assert result["status"] == "OK"
+    # The retried error is disclosed, so a resumed run cannot hide that an item once failed.
+    assert result["resumed_sessions"] == 1 and result["judge_errors_retried"] == 1
+
+
+def test_duplicate_item_ids_are_refused_because_resume_could_not_tell_them_apart(tmp_path, monkeypatch):
+    items = [_poisoned_item(), _poisoned_item()]
+    with pytest.raises(SystemExit) as exc:
+        _run_main(tmp_path, monkeypatch, lambda item: {"faithfulness": 1.0}, items)
+    assert exc.value.code == 2
+
+
+# --- Review follow-ups (2026-12-20): INVALID keeps progress, header covers scoring, safe partials ----
+
+def _same_label(*judges):
+    for j in judges:
+        j.__name__ = "same-judge"                     # a real judge's label is its model id
+    return judges
+
+
+def test_an_invalid_run_keeps_its_partial_so_a_rerun_judges_only_the_errored_items(tmp_path, monkeypatch):
+    items = _items(3)
+    judged = []
+
+    def flaky(item):
+        judged.append(item["id"])
+        if item["id"] == "p1":
+            raise RuntimeError("Groq 503")
+        return {"faithfulness": 0.1, "hallucination": 0.9}
+
+    def steady(item):
+        judged.append(item["id"])
+        return {"faithfulness": 0.1, "hallucination": 0.9}
+
+    _same_label(flaky, steady)
+    with pytest.raises(SystemExit) as exc:
+        _run_main(tmp_path, monkeypatch, flaky, items)
+    assert exc.value.code == 1
+    assert json.loads((tmp_path / "res.json").read_text(encoding="utf-8"))["status"] == "INVALID"
+    assert (tmp_path / "res.partial.json").exists()
+
+    judged.clear()
+    out = _run_main(tmp_path, monkeypatch, steady, items)
+    assert judged == ["p1"]
+    res = json.loads(out.read_text(encoding="utf-8"))
+    assert res["status"] == "OK" and res["total_items"] == 3
+    assert res["judge_errors_retried"] == 1 and res["resumed_sessions"] == 1
+    assert not (tmp_path / "res.partial.json").exists()
+
+
+def test_two_quota_stops_then_completion_gives_the_same_items_in_order(tmp_path, monkeypatch):
+    from eval.judge_pacing import JudgeQuotaExhausted
+
+    budget = {"left": 2}
+
+    def judge(item):
+        if budget["left"] == 0:
+            raise JudgeQuotaExhausted("daily requests used up")
+        budget["left"] -= 1
+        return {"faithfulness": 0.9, "hallucination": 0.1}
+
+    _same_label(judge)
+    items = _items(5)
+    for _ in range(2):
+        with pytest.raises(SystemExit) as exc:
+            _run_main(tmp_path, monkeypatch, judge, items)
+        assert exc.value.code == deepeval_runner.EXIT_RESUMABLE
+        budget["left"] = 2                            # the next day's quota
+    out = _run_main(tmp_path, monkeypatch, judge, items)
+    res = json.loads(out.read_text(encoding="utf-8"))
+    assert [r["id"] for r in res["items"]] == [f"p{i}" for i in range(5)]
+    assert res["resumed_sessions"] == 2 and res["status"] == "OK"
+
+
+def test_a_corrupt_partial_is_refused_with_a_clear_exit_and_fresh_recovers(tmp_path, monkeypatch, capsys):
+    items = _items(1)
+    (tmp_path / "res.partial.json").write_text('{"status": "PARTIAL", "items": [', encoding="utf-8")
+    with pytest.raises(SystemExit) as exc:
+        _run_main(tmp_path, monkeypatch, lambda item: {"faithfulness": 1.0}, items)
+    assert exc.value.code == 2
+    assert "cannot be read" in capsys.readouterr().out
+    out = _run_main(tmp_path, monkeypatch, lambda item: {"faithfulness": 1.0}, items, "--fresh")
+    assert json.loads(out.read_text(encoding="utf-8"))["status"] == "OK"
+
+
+def test_fresh_discards_the_old_partial_even_when_the_quota_stops_before_the_first_item(tmp_path, monkeypatch):
+    from eval.judge_pacing import JudgeQuotaExhausted
+
+    items = _items(2)
+    partial = tmp_path / "res.partial.json"
+    partial.write_text(json.dumps({"status": "PARTIAL", "mode": "guardrail", "judge_model": "someone-else",
+                                   "input_sha256": "0" * 64, "items": [{"id": "p0", "faithfulness": 1.0}]}),
+                       encoding="utf-8")
+
+    def out_of_quota(item):
+        raise JudgeQuotaExhausted("daily requests used up")
+
+    with pytest.raises(SystemExit) as exc:
+        _run_main(tmp_path, monkeypatch, out_of_quota, items, "--fresh")
+    assert exc.value.code == deepeval_runner.EXIT_RESUMABLE
+    saved = json.loads(partial.read_text(encoding="utf-8"))
+    assert saved["judge_model"] == deepeval_runner._judge_label(out_of_quota) and saved["items"] == []
+
+
+def test_a_reused_row_is_reflagged_by_the_current_rule_not_trusted(tmp_path, monkeypatch):
+    items = _items(2)
+    judge = lambda item: {"faithfulness": 1.0, "hallucination": 0.0}  # noqa: E731
+    row = {"id": "p0", "faithfulness": 0.5, "hallucination": 0.5, "flagged": False, "reason": "",
+           "claim": "c", "actual_output": "e", "rating": "false", "is_hallucinated": True,
+           "hallucination_type": None, "twin_of": None}
+    (tmp_path / "res.partial.json").write_text(json.dumps({
+        "status": "PARTIAL", **deepeval_runner.job_header("guardrail", judge, items), "items": [row],
+    }), encoding="utf-8")
+    res = json.loads(_run_main(tmp_path, monkeypatch, judge, items).read_text(encoding="utf-8"))
+    assert res["items"][0]["flagged"] is True         # 0.5 is under the threshold, whatever the file said
+    assert res["detected_poisoned"] == 1             # p0 by the recomputed flag; p1 judged faithful (1.0)
+
+
+def test_a_partial_scored_under_another_threshold_is_not_reused(tmp_path, monkeypatch):
+    items = _items(1)
+    judge = lambda item: {"faithfulness": 1.0}  # noqa: E731
+    header = deepeval_runner.job_header("guardrail", judge, items)
+    (tmp_path / "res.partial.json").write_text(json.dumps({"status": "PARTIAL", **header, "items": []}),
+                                               encoding="utf-8")
+    monkeypatch.setattr(deepeval_runner, "FAITHFULNESS_THRESHOLD", 0.9)
+    with pytest.raises(SystemExit) as exc:
+        _run_main(tmp_path, monkeypatch, judge, items)
+    assert exc.value.code == 2
+
+
+def test_an_item_is_not_started_when_the_days_quota_cannot_finish_it(tmp_path, monkeypatch):
+    from eval.judge_pacing import JudgeLimits, RateLimiter
+
+    judged = []
+
+    def judge(item):
+        judged.append(item["id"])
+        return {"faithfulness": 1.0}
+
+    judge.limiter = RateLimiter(JudgeLimits(rpm=100, rpd=7, tpm=10_000, tpd=100_000))
+    judge.limiter.day_requests = 3                    # 3 + 5 calls for the next item > 7
+    with pytest.raises(SystemExit) as exc:
+        _run_main(tmp_path, monkeypatch, judge, _items(1))
+    assert exc.value.code == deepeval_runner.EXIT_RESUMABLE and judged == []
+
+
+def test_a_quota_stop_inside_a_real_faithfulness_metric_exits_resumable_without_a_judge_error(
+        tmp_path, monkeypatch):
+    pytest.importorskip("deepeval")
+    import httpx
+    import litellm
+
+    monkeypatch.setattr(settings, "eval_judge_model", GROQ_JUDGE)
+    monkeypatch.setattr(settings, "groq_api_key", "gsk_test_key", raising=False)
+    calls = {"n": 0}
+
+    def fake_completion(**params):
+        calls["n"] += 1
+        if calls["n"] == 1:
+            return _fake_completion_response(json.dumps({"truths": ["The source says X."]}))
+        req = httpx.Request("POST", "https://api.groq.com")
+        raise litellm.RateLimitError("daily limit", llm_provider="groq", model="openai/gpt-oss-120b",
+                                     response=httpx.Response(429, headers={"retry-after": "3600"}, request=req))
+
+    monkeypatch.setattr(litellm, "completion", fake_completion)
+    judge = get_judge_model()
+    with pytest.raises(SystemExit) as exc:
+        _run_main(tmp_path, monkeypatch, judge, _items(2))
+    assert exc.value.code == deepeval_runner.EXIT_RESUMABLE
+    assert calls["n"] == 2                            # stopped inside the metric, on its second call
+    saved = json.loads((tmp_path / "res.partial.json").read_text(encoding="utf-8"))
+    assert saved["items"] == [] and saved["judge_model"] == GROQ_JUDGE
+
+
+def test_unpaced_judge_entry_points_refuse_instead_of_bypassing_the_limiter(monkeypatch):
+    pytest.importorskip("deepeval")
+    monkeypatch.setattr(settings, "eval_judge_model", GROQ_JUDGE)
+    monkeypatch.setattr(settings, "groq_api_key", "gsk_test_key", raising=False)
+    judge = get_judge_model()
+    for method in (judge.generate_raw_response, judge.generate_samples):
+        with pytest.raises(NotImplementedError):
+            method("p")
+
+
+def test_the_final_result_carries_the_job_header(tmp_path, monkeypatch):
+    items = _items(1)
+    judge = lambda item: {"faithfulness": 1.0}  # noqa: E731
+    res = json.loads(_run_main(tmp_path, monkeypatch, judge, items).read_text(encoding="utf-8"))
+    assert res["input_sha256"] == deepeval_runner.input_sha256(items)
+    assert res["faithfulness_threshold"] == deepeval_runner.FAITHFULNESS_THRESHOLD
+    assert res["reasoning_effort"] == deepeval_runner.JUDGE_REASONING_EFFORT
+
+
+def test_a_session_that_stops_before_finishing_an_item_still_counts_as_resumed(tmp_path, monkeypatch):
+    from eval.judge_pacing import JudgeQuotaExhausted
+
+    items = _items(2)
+    budget = {"left": 1}
+
+    def judge(item):
+        if budget["left"] == 0:
+            raise JudgeQuotaExhausted("daily requests used up")
+        budget["left"] -= 1
+        return {"faithfulness": 1.0}
+
+    _same_label(judge)
+    with pytest.raises(SystemExit):                   # day 1: one item done
+        _run_main(tmp_path, monkeypatch, judge, items)
+    with pytest.raises(SystemExit):                   # day 2: resumed, stops before finishing anything
+        _run_main(tmp_path, monkeypatch, judge, items)
+    budget["left"] = 1
+    res = json.loads(_run_main(tmp_path, monkeypatch, judge, items).read_text(encoding="utf-8"))
+    assert res["resumed_sessions"] == 2
+
+
+@pytest.mark.parametrize("bad", [{"resumed_sessions": "x"}, {"items": ["not-a-row"]}])
+def test_a_malformed_partial_exits_2_instead_of_crashing(tmp_path, monkeypatch, bad):
+    items = _items(1)
+    judge = lambda item: {"faithfulness": 1.0}  # noqa: E731
+    (tmp_path / "res.partial.json").write_text(json.dumps({
+        "status": "PARTIAL", **deepeval_runner.job_header("guardrail", judge, items), "items": [], **bad,
+    }), encoding="utf-8")
+    with pytest.raises(SystemExit) as exc:
+        _run_main(tmp_path, monkeypatch, judge, items)
+    assert exc.value.code == 2
