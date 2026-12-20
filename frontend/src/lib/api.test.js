@@ -91,6 +91,33 @@ describe('api client', () => {
         retryAfterS: null,
       });
     });
+
+    it('parses a 409 confirm_headline body with suggestedClaim and sourceDomain', async () => {
+      const mockResponse = {
+        ok: false,
+        status: 409,
+        headers: new Headers(),
+        json: async () => ({
+          error: 'Confirm headline',
+          code: 'confirm_headline',
+          detail: 'We found this headline for apnews.com via search. Check it matches the article, then verify.',
+          suggested_claim: 'NASA confirms water on Mars',
+          source_domain: 'apnews.com',
+        }),
+      };
+      vi.stubGlobal('fetch', vi.fn().mockResolvedValue(mockResponse));
+
+      await expect(verifyClaim('https://apnews.com/article/1', 'url')).rejects.toSatisfy((err) => {
+        return (
+          err instanceof ApiError &&
+          err.status === 409 &&
+          err.code === 'confirm_headline' &&
+          err.detail === 'We found this headline for apnews.com via search. Check it matches the article, then verify.' &&
+          err.suggestedClaim === 'NASA confirms water on Mars' &&
+          err.sourceDomain === 'apnews.com'
+        );
+      });
+    });
   });
 
   describe('successful calls', () => {

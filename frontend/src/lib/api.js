@@ -3,13 +3,15 @@ const BASE_URL =
   '';
 
 export class ApiError extends Error {
-  constructor({ status, code = null, detail = null, retryAfterS = null, message }) {
+  constructor({ status, code = null, detail = null, retryAfterS = null, message, suggestedClaim = null, sourceDomain = null }) {
     super(message || detail || `API Error: ${status}`);
     this.name = 'ApiError';
     this.status = status;
     this.code = code;
     this.detail = detail;
     this.retryAfterS = retryAfterS;
+    this.suggestedClaim = suggestedClaim;
+    this.sourceDomain = sourceDomain;
   }
 }
 
@@ -53,6 +55,8 @@ async function request(path, options = {}) {
 
     const code = data?.code || null;
     const detail = data?.detail || data?.error || null;
+    const suggestedClaim = data?.suggested_claim || null;
+    const sourceDomain = data?.source_domain || null;
 
     throw new ApiError({
       status,
@@ -60,6 +64,8 @@ async function request(path, options = {}) {
       detail,
       retryAfterS,
       message: detail || `HTTP ${status}`,
+      suggestedClaim,
+      sourceDomain,
     });
   }
 

@@ -152,3 +152,33 @@ async def test_non_html_rejected_and_error_text_is_fixed():
     rec = Recorder({"reuters.com/a": httpx.Response(200, headers={"content-type": "application/pdf"}, content=b"%PDF")})
     res = await scrape("https://reuters.com/a", rec)
     assert res.error == "Could not read that page."
+
+
+@pytest.mark.anyio
+async def test_failure_kinds():
+    # 1. unsafe
+    res = await scrape("https://internal.example/a", Recorder({}), mapping=PRIVATE_IPS)
+    assert res.failure_kind == "unsafe"
+
+    # 2. timeout
+    class TimeoutTransport(httpx.AsyncBaseTransport):
+        async def handle_async_request(self, request):
+            raise httpx.ReadTimeout("timed out")
+    res_timeout = await scrape_url("https://reuters.com/a", transport=TimeoutTransport(), resolver=make_resolver(PUBLIC_IPS))
+    assert res_timeout.failure_kind == "timeout"
+
+    # 3. unreadable (500 or non-html)
+    res_unreadable = await scrape("https://reuters.com/a", Recorder({"reuters.com/a": httpx.Response(500, headers={"content-type": "text/html"}, text="err")}))
+    assert res_unreadable.failure_kind == "unreadable"
+
+    # 4. blocked (403 without og:title)
+    res_blocked = await scrape("https://reuters.com/a", Recorder({"reuters.com/a": httpx.Response(403, headers={"content-type": "text/html"}, text=page("<title>Bot wall</title>"))}))
+    assert res_blocked.failure_kind == "blocked"
+
+    # 5. no_headline (200 HTML with no headline)
+    res_no_headline = await scrape("https://reuters.com/a", Recorder({"reuters.com/a": html_response(page("", "<p>body</p>"))}))
+    assert res_no_headline.failure_kind == "no_headline"
+
+    # 6. success
+    res_success = await scrape("https://reuters.com/a", Recorder({"reuters.com/a": html_response(page("<title>Headline with three words</title>", f"<p>{LONG}</p>"))}))
+    assert res_success.failure_kind is None
