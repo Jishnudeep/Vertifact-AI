@@ -156,6 +156,10 @@ def test_live_guardrail_gate_d6():
     assert [r["id"] for r in results["items"]] == [item["id"] for item in items], "result is for another dataset"
     assert results.get("input_sha256") == deepeval_runner.input_sha256(items), "dataset edited since this run"
     assert results.get("faithfulness_threshold") == deepeval_runner.FAITHFULNESS_THRESHOLD
+    # A result scored under another judge protocol, effort or deepeval version does not count for D6.
+    assert results.get("judge_protocol") == deepeval_runner.JUDGE_PROTOCOL, "scored under another judge protocol"
+    assert results.get("reasoning_effort") == deepeval_runner.JUDGE_REASONING_EFFORT
+    assert results.get("deepeval_version") == deepeval_runner._deepeval_version()
 
     assert results["detected_poisoned"] >= 12, (
         f"Judge model caught only {results['detected_poisoned']}/15 poisoned items (target >= 12)"
@@ -253,6 +257,7 @@ def test_faithfulness_metric_penalizes_ambiguous_claims_and_hallucination_skips_
         def __init__(self, name, **kwargs):
             built[name] = kwargs
             self.score, self.reason = 1.0, ""
+            self.claims, self.verdicts = ["c"], ["yes"]    # one claim and one snippet, one verdict each
 
         def measure(self, test_case):
             return self.score
@@ -290,6 +295,7 @@ def test_result_discloses_pipeline_model_and_self_judging(monkeypatch, fake_deep
     class FakeMetric:
         def __init__(self, **kwargs):
             self.score, self.reason = 1.0, ""
+            self.claims, self.verdicts = ["c"], ["yes"]    # one claim and one snippet, one verdict each
 
         def measure(self, test_case):
             return 1.0
@@ -497,6 +503,7 @@ def test_self_judging_is_true_for_a_deepeval_style_judge(monkeypatch, fake_deepe
     class FakeMetric:
         def __init__(self, **kwargs):
             self.score, self.reason = 1.0, ""
+            self.claims, self.verdicts = ["c"], ["yes"]    # one claim and one snippet, one verdict each
 
         def measure(self, test_case):
             return 1.0
@@ -921,3 +928,280 @@ def test_a_malformed_partial_exits_2_instead_of_crashing(tmp_path, monkeypatch, 
     with pytest.raises(SystemExit) as exc:
         _run_main(tmp_path, monkeypatch, judge, items)
     assert exc.value.code == 2
+
+
+# --- Day-1 fix (2026-12-21): no strict response_format, local JSON validation, judge protocol ------
+# Groq rejected 21 of the day-1 answers with HTTP 400: LiteLLM sent deepeval's schema as a strict
+# JSON schema (every field required), so a "yes" verdict without its optional reason failed, and
+# reasoning-only or empty answers had no JSON. These tests run the real deepeval metrics through the
+# real judge with litellm.completion faked: no network.
+
+def _judge_answer(content, finish_reason="stop"):
+    msg = SimpleNamespace(content=content)
+    return SimpleNamespace(choices=[SimpleNamespace(message=msg, finish_reason=finish_reason)], usage=_FakeUsage())
+
+
+def _scripted_groq_judge(monkeypatch, answers):
+    """A real PacedLiteLLMJudge whose litellm.completion replays `answers` in order and records each request."""
+    pytest.importorskip("deepeval")
+    import litellm
+
+    monkeypatch.setattr(settings, "eval_judge_model", GROQ_JUDGE)
+    monkeypatch.setattr(settings, "groq_api_key", "gsk_test_key", raising=False)
+    queue, sent = list(answers), []
+
+    def fake_completion(**params):
+        sent.append(params)
+        if not queue:
+            pytest.fail(f"unexpected judge call #{len(sent)}")
+        answer = queue.pop(0)
+        return answer if isinstance(answer, SimpleNamespace) else _judge_answer(answer)
+
+    monkeypatch.setattr(litellm, "completion", fake_completion)
+    return get_judge_model(), sent
+
+
+TRUTHS = json.dumps({"truths": ["NASA says the Great Wall is not visible from orbit with the unaided eye."]})
+CLAIMS = json.dumps({"claims": ["NASA says the Great Wall cannot be seen from orbit.", "Astronauts agree."]})
+YES_VERDICTS_NO_REASON = json.dumps({"verdicts": [{"verdict": "yes"}, {"verdict": "yes"}]})
+REASON = json.dumps({"reason": "Every claim is supported by the retrieval context."})
+REASONING_PROSE = ("We need produce verdicts list length 1. Claim says ... Retrieval says ... "
+                   "That matches. So verdict yes. No reason.")
+
+
+def _clean_item(snippets=("NASA says the Great Wall is not visible from orbit with the unaided eye.",)):
+    return {"id": "c1", "claim": "The Great Wall is visible from space.", "source_snippets": list(snippets),
+            "is_hallucinated": False, "output": {"rating": "false", "explanation": "NASA says it cannot be seen."}}
+
+
+def test_a_yes_verdict_without_a_reason_is_scored_and_no_strict_schema_is_sent(monkeypatch):
+    judge, sent = _scripted_groq_judge(monkeypatch, [
+        TRUTHS, CLAIMS, YES_VERDICTS_NO_REASON, REASON,
+        json.dumps({"verdicts": [{"verdict": "yes", "reason": "agrees"}]}),
+    ])
+    res = score_guardrail([_clean_item()], judge=judge)
+    row = res["items"][0]
+    assert "judge_error" not in row and res["status"] == "OK"
+    assert row["faithfulness"] == 1.0 and row["hallucination"] == 0.0 and row["flagged"] is False
+    assert len(sent) == deepeval_runner.JUDGE_CALLS_PER_ITEM == 5
+    for params in sent:
+        assert "response_format" not in params           # nothing for Groq to validate a schema against
+        assert params["temperature"] == 0.0 and params["reasoning_effort"] == "low"
+        assert params["api_key"] == "gsk_test_key"
+    assert judge.limiter.day_requests == 5               # every call went through the limiter
+
+
+@pytest.mark.parametrize("verdicts,expected", [
+    (["yes", "yes"], 0.0), (["yes", "no"], 0.5), (["no", "no"], 1.0),
+])
+def test_hallucination_is_recorded_as_the_share_of_contradicted_snippets(monkeypatch, verdicts, expected):
+    # deepeval 4.x HallucinationMetric scores 1 = pass; the recorded field must not read backwards.
+    snippets = ("NASA says the Great Wall is not visible from orbit.", "Astronauts confirm it.")
+    judge, _ = _scripted_groq_judge(monkeypatch, [
+        TRUTHS, CLAIMS, YES_VERDICTS_NO_REASON, REASON,
+        json.dumps({"verdicts": [{"verdict": v, "reason": "r"} for v in verdicts]}),
+    ])
+    row = score_guardrail([_clean_item(snippets)], judge=judge)["items"][0]
+    assert row["hallucination"] == pytest.approx(expected)
+    assert row["flagged"] is False                       # the flag stays on faithfulness alone
+
+
+def test_a_contradicted_claim_is_scored_and_flagged(monkeypatch):
+    judge, _ = _scripted_groq_judge(monkeypatch, [
+        TRUTHS, CLAIMS,
+        json.dumps({"verdicts": [{"verdict": "no", "reason": "contradicts the source"}, {"verdict": "yes"}]}),
+        REASON, json.dumps({"verdicts": [{"verdict": "no", "reason": "contradicts"}]}),
+    ])
+    row = score_guardrail([{**_clean_item(), "is_hallucinated": True}], judge=judge)["items"][0]
+    assert row["faithfulness"] == 0.5 and row["hallucination"] == 1.0 and row["flagged"] is True
+
+
+@pytest.mark.parametrize("no_json", [REASONING_PROSE, "", None], ids=["reasoning-prose", "empty", "none"])
+def test_an_answer_with_no_json_is_asked_once_more_then_recorded_as_a_judge_error(tmp_path, monkeypatch, no_json):
+    judge, sent = _scripted_groq_judge(monkeypatch, [TRUTHS, CLAIMS, no_json, no_json])
+    with pytest.raises(SystemExit) as exc:
+        _run_main(tmp_path, monkeypatch, judge, [_clean_item()])
+    assert exc.value.code == 1                           # INVALID: a judge error, never a quota stop (3)
+    assert len(sent) == 4 and judge.limiter.day_requests == 4   # the one retry was paced like any call
+    row = json.loads((tmp_path / "res.json").read_text(encoding="utf-8"))["items"][0]
+    assert row["judge_error"].startswith("JudgeAnswerHasNoJSON")
+    assert row["faithfulness"] is None and row["flagged"] is True
+
+
+def test_an_empty_answer_records_why_it_was_empty(monkeypatch):
+    judge, _ = _scripted_groq_judge(monkeypatch, [TRUTHS, CLAIMS, _judge_answer("", "length"), _judge_answer("", "length")])
+    row = score_guardrail([_clean_item()], judge=judge)["items"][0]
+    assert "empty answer" in row["judge_error"] and "finish_reason=length" in row["judge_error"]
+
+
+def test_an_answer_with_no_json_that_succeeds_on_the_retry_is_scored(monkeypatch):
+    judge, sent = _scripted_groq_judge(monkeypatch, [
+        TRUTHS, CLAIMS, REASONING_PROSE, YES_VERDICTS_NO_REASON, REASON,
+        json.dumps({"verdicts": [{"verdict": "yes", "reason": "agrees"}]}),
+    ])
+    res = score_guardrail([_clean_item()], judge=judge)
+    assert res["status"] == "OK" and res["items"][0]["faithfulness"] == 1.0
+    assert len(sent) == 6
+
+
+@pytest.mark.parametrize("bad", [
+    {"verdicts": [{"verdict": "maybe"}]},                # outside deepeval's verdict vocabulary
+    {"verdicts": [{"reason": "no verdict given"}]},      # the required field is missing
+    {"answer": "yes"},                                   # wrong shape altogether
+])
+def test_json_that_breaks_deepevals_schema_is_a_judge_error_without_a_retry(monkeypatch, bad):
+    judge, sent = _scripted_groq_judge(monkeypatch, [TRUTHS, CLAIMS, json.dumps(bad)])
+    res = score_guardrail([_clean_item()], judge=judge)
+    row = res["items"][0]
+    assert row["judge_error"].startswith("JudgeOutputError") and "Verdicts" in row["judge_error"]
+    assert row["flagged"] is True and res["status"] == "INVALID"
+    assert len(sent) == 3                                # the model did answer: asking again is not worth a call
+
+
+def test_validate_judge_output_uses_deepevals_trimming_and_schema():
+    pytest.importorskip("deepeval")
+    from deepeval.metrics.faithfulness.schema import Verdicts
+
+    wrapped = 'Here is the JSON:\n```json\n{"verdicts": [{"verdict": "yes"}, {"verdict": "no", "reason": "r"}],}\n```'
+    out = deepeval_runner.validate_judge_output(wrapped, Verdicts)
+    assert isinstance(out, Verdicts)
+    assert [v.verdict for v in out.verdicts] == ["yes", "no"] and out.verdicts[0].reason is None
+    for content, error in ((REASONING_PROSE, deepeval_runner.JudgeAnswerHasNoJSON), ("", deepeval_runner.JudgeAnswerHasNoJSON),
+                           ('{"verdicts": "yes"}', deepeval_runner.JudgeOutputError)):
+        with pytest.raises(error) as exc:
+            deepeval_runner.validate_judge_output(content, Verdicts)
+        # A ValueError, never a TypeError: deepeval would take a TypeError as "no schema support"
+        # and call the judge again without pacing.
+        assert isinstance(exc.value, ValueError) and not isinstance(exc.value, TypeError)
+
+
+def test_a_plain_prompt_still_returns_the_raw_text(monkeypatch):
+    judge, sent = _scripted_groq_judge(monkeypatch, [REASONING_PROSE])
+    out, _cost = judge.generate("say anything")
+    assert out == REASONING_PROSE and len(sent) == 1
+
+
+def test_the_job_header_names_the_judge_protocol():
+    judge = lambda item: {"faithfulness": 1.0}  # noqa: E731
+    header = deepeval_runner.job_header("guardrail", judge, _items(1))
+    assert header["judge_protocol"] == deepeval_runner.JUDGE_PROTOCOL == "local-json-validate-v1"
+
+
+def test_a_partial_from_before_the_judge_protocol_is_refused_and_fresh_starts_over(tmp_path, monkeypatch, capsys):
+    # The day-1 partial: same judge, mode, input, threshold, effort and deepeval version, but its rows
+    # were scored under the strict-schema protocol. They must not be mixed with new ones.
+    items = _items(2)
+    judge = lambda item: {"faithfulness": 1.0, "hallucination": 0.0}  # noqa: E731
+    old_header = deepeval_runner.job_header("guardrail", judge, items)
+    del old_header["judge_protocol"]
+    old_row = {"id": "p0", "faithfulness": 0.0, "hallucination": 1.0, "flagged": True, "reason": "",
+               "claim": "c", "actual_output": "e", "rating": "false", "is_hallucinated": True,
+               "hallucination_type": None, "twin_of": None}
+    partial = tmp_path / "res.partial.json"
+    partial.write_text(json.dumps({"status": "PARTIAL", **old_header, "items": [old_row]}), encoding="utf-8")
+    judged = []
+
+    def tracking(item):
+        judged.append(item["id"])
+        return judge(item)
+
+    tracking.__name__ = judge.__name__
+    with pytest.raises(SystemExit) as exc:
+        _run_main(tmp_path, monkeypatch, tracking, items)
+    assert exc.value.code == 2 and judged == []
+    assert "judge protocol" in capsys.readouterr().out
+    assert json.loads(partial.read_text(encoding="utf-8"))["items"] == [old_row]   # left untouched
+
+    res = json.loads(_run_main(tmp_path, monkeypatch, tracking, items, "--fresh").read_text(encoding="utf-8"))
+    assert judged == ["p0", "p1"] and res["judge_protocol"] == deepeval_runner.JUDGE_PROTOCOL
+    assert res["items"][0]["faithfulness"] == 1.0         # re-judged, not the old 0.0
+
+
+# --- Review follow-ups (2026-12-21): no fabricated pass from a short, empty or lenient answer -------
+# deepeval scores only the verdicts it gets and scores none as 1.0, and its TypeError fallback sends
+# raw text through a lenient parser that drops unknown verdicts. Each case must be a judge error.
+
+@pytest.mark.parametrize("answers", [
+    [TRUTHS, CLAIMS, json.dumps({"verdicts": [{"verdict": "yes"}]})],          # contradicted claim left out
+    [TRUTHS, CLAIMS, json.dumps({"verdicts": []})],                            # no verdicts at all
+    [TRUTHS, json.dumps({"claims": []})],                                      # no claims from a real explanation
+], ids=["short-verdicts", "empty-verdicts", "no-claims"])
+def test_a_judge_that_skips_claims_is_a_judge_error_not_a_pass(monkeypatch, answers):
+    judge, sent = _scripted_groq_judge(monkeypatch, answers + [REASON])
+    res = score_guardrail([{**_clean_item(), "is_hallucinated": True}], judge=judge)
+    row = res["items"][0]
+    assert row["judge_error"].startswith("JudgeOutputError")
+    assert row["faithfulness"] is None and row["flagged"] is True and res["status"] == "INVALID"
+    assert res["detected_poisoned"] == 1
+
+
+def test_a_hallucination_answer_with_the_wrong_number_of_verdicts_is_a_judge_error(monkeypatch):
+    judge, _ = _scripted_groq_judge(monkeypatch, [
+        TRUTHS, CLAIMS, YES_VERDICTS_NO_REASON, REASON,
+        json.dumps({"verdicts": [{"verdict": "yes", "reason": "r"}, {"verdict": "yes", "reason": "r"}]}),
+    ])
+    row = score_guardrail([_clean_item()], judge=judge)["items"][0]   # one snippet, two verdicts
+    assert "2 verdict(s) for 1 source snippet(s)" in row["judge_error"]
+
+
+def test_a_type_error_is_a_judge_error_and_never_falls_back_to_deepevals_lenient_parser(monkeypatch):
+    # deepeval's generate_with_schema would catch the TypeError and ask again without a schema; the
+    # "maybe" verdict would then be dropped and the item scored 1.0.
+    lenient_bait = json.dumps({"verdicts": [{"verdict": "maybe"}, {"verdict": "yes"}]})
+    broken = SimpleNamespace(choices=None, usage=_FakeUsage())                 # choices[0] -> TypeError
+    judge, sent = _scripted_groq_judge(monkeypatch, [TRUTHS, CLAIMS, broken, lenient_bait, REASON])
+    row = score_guardrail([_clean_item()], judge=judge)["items"][0]
+    assert row["judge_error"].startswith("TypeError") and row["flagged"] is True
+    assert len(sent) == 3                                # no schema-less second call
+
+
+def test_a_capitalised_verdict_is_read_not_rejected():
+    pytest.importorskip("deepeval")
+    from deepeval.metrics.faithfulness.schema import Verdicts
+
+    out = deepeval_runner.validate_judge_output('{"verdicts": [{"verdict": " Yes"}, {"verdict": "NO"}]}', Verdicts)
+    assert [v.verdict for v in out.verdicts] == ["yes", "no"]
+
+
+def test_a_429_on_the_retry_call_is_a_quota_stop_not_a_judge_error(tmp_path, monkeypatch):
+    import httpx
+    import litellm
+
+    req = httpx.Request("POST", "https://api.groq.com")
+    judge, sent = _scripted_groq_judge(monkeypatch, [TRUTHS, CLAIMS, REASONING_PROSE])
+    scripted = litellm.completion
+
+    def completion(**params):
+        if len(sent) == 3:                               # the retry after the prose answer
+            sent.append(params)
+            raise litellm.RateLimitError("daily limit", llm_provider="groq", model="openai/gpt-oss-120b",
+                                         response=httpx.Response(429, headers={"retry-after": "3600"}, request=req))
+        return scripted(**params)
+
+    monkeypatch.setattr(litellm, "completion", completion)
+    with pytest.raises(SystemExit) as exc:
+        _run_main(tmp_path, monkeypatch, judge, [_clean_item()])
+    assert exc.value.code == deepeval_runner.EXIT_RESUMABLE
+    assert json.loads((tmp_path / "res.partial.json").read_text(encoding="utf-8"))["items"] == []
+
+
+@pytest.mark.parametrize("score,expected", [(1.0, 0.0), (0.25, 0.75), (0.0, 1.0), (None, None),
+                                            (float("nan"), None), ("0.5", None)])
+def test_contradiction_rate_reverses_deepevals_score_and_never_invents_one(score, expected):
+    assert deepeval_runner._contradiction_rate(score) == expected
+
+
+def test_an_item_is_not_started_without_room_for_one_no_json_retry(tmp_path, monkeypatch):
+    from eval.judge_pacing import JudgeLimits, RateLimiter
+
+    judged = []
+
+    def judge(item):
+        judged.append(item["id"])
+        return {"faithfulness": 1.0}
+
+    judge.limiter = RateLimiter(JudgeLimits(rpm=100, rpd=10, tpm=10_000, tpd=100_000))
+    judge.limiter.day_requests = 5                    # room for the 5 calls, not for a retry as well
+    with pytest.raises(SystemExit) as exc:
+        _run_main(tmp_path, monkeypatch, judge, _items(1))
+    assert exc.value.code == deepeval_runner.EXIT_RESUMABLE and judged == []

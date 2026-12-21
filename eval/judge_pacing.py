@@ -36,8 +36,9 @@ class JudgeLimits:
 
 # The judge allowlist. Base limits from https://console.groq.com/docs/rate-limits (read 2026-12-20).
 # Groq changes them and an organization can have different ones: check the limits page
-# (https://console.groq.com/settings/limits) before sizing a run. Only models LiteLLM marks as
-# supporting a JSON response schema are listed, since DeepEval metrics parse structured output.
+# (https://console.groq.com/settings/limits) before sizing a run. The judge sends no response_format
+# and validates JSON answers itself (deepeval_runner.validate_judge_output), so a listed model only
+# has to follow DeepEval's "return JSON" prompts; both gpt-oss models are reasoning models.
 _GROQ_BASE = JudgeLimits(rpm=10, rpd=100, tpm=8_000, tpd=200_000)
 JUDGE_PROFILES: dict[str, JudgeLimits] = {
     "groq/openai/gpt-oss-120b": _GROQ_BASE,
