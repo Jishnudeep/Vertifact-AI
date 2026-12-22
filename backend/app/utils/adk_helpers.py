@@ -22,7 +22,7 @@ from app.config import settings
 logger = logging.getLogger(__name__)
 
 # Plan 6: grounded-search agents, one cached InMemoryRunner per (kind, model, instruction)
-SearchKind = Literal["factcheck", "coverage"]
+SearchKind = Literal["factcheck", "coverage", "headline"]
 _grounded_runner_cache: Dict[str, InMemoryRunner] = {}
 
 
@@ -91,6 +91,59 @@ def get_grounded_runner(kind: SearchKind, instruction: str) -> InMemoryRunner:
         _grounded_runner_cache[cache_key] = runner
     return runner
 
+async def run_grounded_agent_with_text(
+    kind: SearchKind, instruction: str, prompt: str
+) -> tuple[Optional[types.GroundingMetadata], str]:
+    """
+    Run one grounded-search turn and return both (grounding_metadata, answer_text).
+
+    D4 exception (stated narrowly): used exclusively for SearchKind 'headline' so the grounded
+    answer text can be read to extract the suggested article headline for user confirmation.
+    Non-answer text parts are skipped: ignores `part.thought` parts and `event.partial` events.
+    """
+    runner = get_grounded_runner(kind, instruction)
+    session_service = runner.session_service
+    app_name = runner.app_name
+
+    run_id = uuid.uuid4().hex[:8]
+    user_id = f"{app_name}-user-{run_id}"
+    session_id = f"{app_name}-session-{run_id}"
+    await session_service.create_session(app_name=app_name, user_id=user_id, session_id=session_id)
+
+    message = types.Content(role="user", parts=[types.Part(text=prompt)])
+    metadata: Optional[types.GroundingMetadata] = None
+    error_code: Any = None
+    text_parts: List[str] = []
+    try:
+        async for event in runner.run_async(user_id=user_id, session_id=session_id, new_message=message):
+            if getattr(event, "partial", False):
+                continue
+            event_metadata = getattr(event, "grounding_metadata", None)
+            if event_metadata is not None:
+                metadata = event_metadata
+            content = getattr(event, "content", None)
+            if content and getattr(content, "parts", None):
+                for part in content.parts:
+                    if getattr(part, "thought", False):
+                        continue
+                    t = getattr(part, "text", None)
+                    if t:
+                        text_parts.append(t)
+            elif getattr(event, "text", None):
+                text_parts.append(event.text)
+            event_error = getattr(event, "error_code", None)
+            if event_error is not None:
+                error_code = event_error
+        if metadata is None and error_code is not None:
+            raise GroundedSearchBlocked(error_code)
+        return metadata, "".join(text_parts)
+    finally:
+        try:
+            await session_service.delete_session(app_name=app_name, user_id=user_id, session_id=session_id)
+        except Exception as cleanup_err:
+            logger.debug(f"Failed to delete grounded-search session {session_id}: {cleanup_err}")
+
+
 async def run_grounded_agent(
     kind: SearchKind, instruction: str, prompt: str
 ) -> Optional[types.GroundingMetadata]:
@@ -100,6 +153,8 @@ async def run_grounded_agent(
     Plan 6 D4: the grounded ANSWER TEXT is discarded here and never leaves this function —
     only `grounding_metadata` (cited chunks, queries, search-suggestion HTML) is returned.
     The last event carrying metadata wins; None means the model cited nothing.
+    Note on D4 exception: for SearchKind 'headline', `run_grounded_agent_with_text` is used
+    instead so the answer text can be extracted for user confirmation.
 
     ADK turns a blocked or failed generation (SAFETY, RECITATION, BLOCKLIST,
     PROHIBITED_CONTENT, SPII, OTHER, MAX_TOKENS without text, a prompt block_reason, ...) into

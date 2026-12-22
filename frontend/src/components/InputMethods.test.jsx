@@ -1,6 +1,7 @@
+import { MemoryRouter } from 'react-router-dom';
 import React from 'react';
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { render, screen, fireEvent, renderHook, act } from '@testing-library/react';
+import { render, screen, fireEvent, renderHook, act, waitFor } from '@testing-library/react';
 import { detectInputType, imageProblem } from '../lib/inputType';
 import * as api from '../lib/api';
 import { useVerify } from '../hooks/useVerify';
@@ -177,5 +178,61 @@ describe('InputProvenance', () => {
   it('text, or a stored result without provenance, renders nothing', () => {
     const { container } = render(<InputProvenance result={{ claim: 'plain' }} />);
     expect(container).toBeEmptyDOMElement();
+  });
+});
+
+
+describe('confirm_headline', () => {
+  it('prefills the suggested claim as text, does not auto-submit, shows neutral notice without Try again, and next submit sends input_type text', async () => {
+    const error409 = new api.ApiError({
+      status: 409,
+      code: 'confirm_headline',
+      detail: 'We found this headline for apnews.com via search. Check it matches the article, then verify.',
+      suggestedClaim: 'NASA confirms water ice found on Mars',
+      sourceDomain: 'apnews.com',
+    });
+
+    const verifySpy = vi.spyOn(api, 'verifyClaim')
+      .mockRejectedValueOnce(error409)
+      .mockResolvedValueOnce({ id: 'r1', claim: 'NASA confirms water ice found on Mars' });
+
+    const HomePage = (await import('../pages/HomePage')).default;
+    render(
+      <MemoryRouter>
+        <HomePage />
+      </MemoryRouter>
+    );
+
+    const input = screen.getByLabelText('Claim or article link');
+    const submitBtn = screen.getByRole('button', { name: /Verify Claim/i });
+
+    // User inputs URL and clicks submit
+    fireEvent.change(input, { target: { value: 'https://apnews.com/article/1' } });
+    fireEvent.click(submitBtn);
+
+    // 1. First submit was sent as url
+    expect(verifySpy).toHaveBeenCalledWith('https://apnews.com/article/1', 'url');
+
+    // Wait for the 409 rejection to be processed
+    await screen.findByText('We found this headline for apnews.com via search. Check it matches the article, then verify.');
+
+    // 2. Input box is prefilled with suggestedClaim (rendered as plain text)
+    await waitFor(() => expect(input.value).toBe('NASA confirms water ice found on Mars'));
+
+    // 3. Rendered as a neutral notice, not an error alert, with no "Try again" button
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.queryByRole('button', { name: /Try again/i })).toBeNull();
+    const notice = screen.getByRole('status');
+    expect(notice).toHaveTextContent('We found this headline for apnews.com via search. Check it matches the article, then verify.');
+
+    // 4. Nothing was auto-submitted (verifySpy still only called once)
+    expect(verifySpy).toHaveBeenCalledTimes(1);
+
+    // 5. User clicks Verify Claim to confirm the suggested claim
+    fireEvent.click(submitBtn);
+
+    // Next submit sends input_type text!
+    expect(verifySpy).toHaveBeenCalledTimes(2);
+    expect(verifySpy).toHaveBeenLastCalledWith('NASA confirms water ice found on Mars', 'text');
   });
 });

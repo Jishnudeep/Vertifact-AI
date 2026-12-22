@@ -42,8 +42,8 @@ _LIVE_SEARCH_MSG = "live Gemini search called in a unit test; patch grounded_sea
 def _no_live_grounded_search(request, monkeypatch):
     """
     Plan 6: block real Gemini grounded-search calls in unit tests. A test opts out with
-    `@pytest.mark.live_search`, or simply patches `run_grounded_agent` itself (its patch is
-    applied after this one and wins).
+    `@pytest.mark.live_search`, or simply patches `run_grounded_agent` or
+    `run_grounded_agent_with_text` itself (its patch is applied after this one and wins).
 
     The stub raises pytest.fail (a BaseException) so `except Exception` outage handling can't
     absorb it, and teardown fails the test as well, because `gather(return_exceptions=True)`
@@ -63,6 +63,8 @@ def _no_live_grounded_search(request, monkeypatch):
         from app.utils import adk_helpers
         monkeypatch.setattr(adk_helpers, "run_grounded_agent", _blocked)
         monkeypatch.setattr(grounded_search, "run_grounded_agent", _blocked)
+        monkeypatch.setattr(adk_helpers, "run_grounded_agent_with_text", _blocked)
+        monkeypatch.setattr(grounded_search, "run_grounded_agent_with_text", _blocked)
     yield calls
     if calls:
         pytest.fail(_LIVE_SEARCH_MSG)

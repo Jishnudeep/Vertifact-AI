@@ -98,8 +98,11 @@ class Settings(BaseSettings):
     enable_llm_sensationalism: bool = False
 
     # Model for DeepEval LLM-as-a-judge evaluation (Task 5 / Gate D6). When None, the runner
-    # refuses to run and prompts for decision D6.
+    # refuses to run and prompts for decision D6. Only the Groq models in
+    # eval/judge_pacing.JUDGE_PROFILES are accepted, so judging never spends the pipeline's Gemini quota.
     eval_judge_model: str | None = Field(default=None, validation_alias=AliasChoices("EVAL_JUDGE_MODEL"))
+    # Key for the Groq-hosted judge (eval only; the pipeline never reads it).
+    groq_api_key: str = Field(default="", validation_alias=AliasChoices("GROQ_API_KEY"))
     
     model_config = SettingsConfigDict(
         env_file=(

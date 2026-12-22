@@ -3,14 +3,18 @@ import logging
 import uuid
 from typing import List
 from fastapi import APIRouter, Request, HTTPException, status
+from fastapi.responses import JSONResponse
 from starlette.formparsers import MultiPartParser
 from pydantic import ValidationError
 from slowapi import Limiter
 from app.api.client_ip import client_ip
 
 from app.api.schemas import (
-    VerifyRequest, VerifyResponse, UrlVerifyResponse, ImageVerifyResponse, ErrorResponse, RecentResultModel,
+    VerifyRequest, VerifyResponse, UrlVerifyResponse, ImageVerifyResponse, ErrorResponse,
+    ConfirmHeadlineResponse, RecentResultModel,
 )
+from app.config import settings
+from app.services.headline_search import find_headline
 from app.api.result_format import format_stored_result
 from app.agents.ocr_agent import MAX_IMAGE_BYTES, OCRError, extract_text
 from app.agents.orchestrator import InvalidInputError, verify_claim
@@ -39,6 +43,7 @@ def _is_undefined_column(exc: Exception) -> bool:
     response_model=UrlVerifyResponse,
     responses={
         400: {"model": ErrorResponse, "description": "Invalid input claim, or a URL that cannot be read"},
+        409: {"model": ConfirmHeadlineResponse, "description": "Confirm headline found via search for blocked article"},
         422: {"model": ErrorResponse, "description": "Non-verifiable claim (opinion/question)"},
         429: {"description": "Rate limit exceeded (10 requests/minute)"},
         500: {"model": ErrorResponse, "description": "All agents failed"},
@@ -53,8 +58,33 @@ async def verify_endpoint(request: Request, body: VerifyRequest):
     """
     if body.input_type == "url":
         # sanitize_text strips tracking parameters from the link before it is fetched.
-        scraped = await scrape_url(sanitize_text(body.input))
+        clean_url = sanitize_text(body.input)
+        scraped = await scrape_url(clean_url)
         if scraped.error:
+            if scraped.failure_kind in {"blocked", "unreadable", "timeout", "no_headline"}:
+                lookup = None
+                try:
+                    lookup = await asyncio.wait_for(
+                        find_headline(clean_url),
+                        timeout=settings.agent_timeout_s,
+                    )
+                except TimeoutError:
+                    logger.info("Headline lookup timed out for %s", clean_url)
+                    lookup = None
+                except Exception as exc:
+                    logger.info("Headline lookup failed (%s) for %s", type(exc).__name__, clean_url)
+                    lookup = None
+                if lookup is not None:
+                    return JSONResponse(
+                        status_code=409,
+                        content={
+                            "error": "Confirm headline",
+                            "code": "confirm_headline",
+                            "detail": f"We found this headline for {lookup.domain} via search. Check it matches the article, then verify.",
+                            "suggested_claim": lookup.headline,
+                            "source_domain": lookup.domain,
+                        },
+                    )
             raise InvalidInputError(scraped.error)
         result = await verify_claim(scraped.headline, "url")
         return {**result, "source_url": scraped.final_url, "scrape_degraded": scraped.degraded}

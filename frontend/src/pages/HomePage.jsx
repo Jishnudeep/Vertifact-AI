@@ -40,8 +40,14 @@ export default function HomePage() {
   const inputRef = useRef(null);
   const navigate = useNavigate();
 
+  const handleVerifyError = (err) => {
+    if (err?.code === 'confirm_headline' && err.suggestedClaim) {
+      setClaimText(err.suggestedClaim);
+    }
+  };
+
   const { status, result, error, elapsedS, blockedUntil, inputKind, submit, submitImage, retry, reset } =
-    useVerify();
+    useVerify({ onError: handleVerifyError });
 
   // Consume a prefill once: a reload or back/forward must not bring it back.
   useEffect(() => {
@@ -49,6 +55,7 @@ export default function HomePage() {
       navigate({ pathname: location.pathname, search: location.search }, { replace: true, state: null });
     }
   }, [location.state, location.pathname, location.search, navigate]);
+
   const { recent } = useRecent(10);
 
   const fixtureParam = import.meta.env.DEV

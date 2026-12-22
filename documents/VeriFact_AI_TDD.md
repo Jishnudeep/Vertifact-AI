@@ -279,6 +279,7 @@ claim-review domain (see §7). It is the flag that gates `level: "high"`.
 **Error Responses:**
 
 - `400` — Invalid input (empty, too long >2000 chars, unsupported format)
+- `409` — Confirm headline (for blocked/unreadable article URLs where a same-domain grounded search found an article headline: returns `suggested_claim` and `source_domain` for user confirmation before verification; no agent run, no DB write, no score)
 - `422` — Input classified as non-verifiable (opinion, question), or request body exceeds the 10000-char schema ceiling
 - `429` — Rate limited (returns `Retry-After: <seconds>` header)
 - `500` — All agents failed
@@ -593,7 +594,9 @@ class OCRResult:
 **Claim extraction:** the claim is the article headline: `og:title`, else `<title>`, with the
 site-name suffix removed. The article body (first 1,500 words) goes to the Linguistic agent
 only. On 403 or a paywall, use `og:title` + `og:description` (PRD §8).
-**Output:** `ScrapeResult(headline: str, body: str, final_url: str, degraded: bool, error: Optional[str])`.
+**Output:** `ScrapeResult(headline: str, body: str, final_url: str, degraded: bool, error: Optional[str], failure_kind: Optional[str] = None)`.
+`failure_kind` is `"unsafe"`, `"timeout"`, `"unreadable"`, `"blocked"`, `"no_headline"`, or `None` on success.
+**Lookup fallback:** When scraping fails with `failure_kind` in `{"blocked", "unreadable", "timeout", "no_headline"}`, the verification route invokes `find_headline(url)` (`app.services.headline_search`). If a single grounded search cites a source on the same domain and returns a clean headline (>=3 words, <=300 chars, not a URL, not the domain), the route responds HTTP 409 (`code: "confirm_headline"`) suggesting the claim for user confirmation. Unsafe URLs (`failure_kind: "unsafe"`) never trigger a search lookup.
 **Limits:** 3 redirects (each re-validated), 2 MB, 5 s, `text/html` only.
 
 ---
@@ -991,6 +994,8 @@ async def search_factchecks(query: str, api_key: str) -> list[dict]:
 `app/services/grounded_search.py::run_grounded_agent` invokes the Gemini API with the Google Search grounding tool enabled (`gemini-2.5-flash`). Non-200, network error, or budget exhaustion raises `EvidenceAPIError` (an outage), while no grounding sources returned means 'no results'.
 
 Cited URLs are fetched concurrently via `app/services/page_fetch.py::fetch_page_text` (SSRF-safe with strict public IP validation, 5 s timeout, 100 KB text cap).
+
+**D4 rule and exception:** Only cited sources (uri, title, domain), search queries, and search suggestions leave `grounded_search.py`; the grounded answer text is never read for verification evidence. Exception (stated narrowly): for `SearchKind` `"headline"` (`app.services.headline_search`), the grounded answer text is read solely to extract the candidate article headline to offer back to the user for confirmation.
 
 ```python
 

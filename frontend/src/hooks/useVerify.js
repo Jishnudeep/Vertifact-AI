@@ -36,7 +36,13 @@ function clearStoredBlock() {
   }
 }
 
-export function useVerify() {
+export function useVerify(options = {}) {
+  const { onError } = options;
+  const onErrorRef = useRef(onError);
+  useEffect(() => {
+    onErrorRef.current = onError;
+  }, [onError]);
+
   const [status, setStatus] = useState('idle');
   const [result, setResult] = useState(null);
   const [error, setError] = useState(null);
@@ -132,6 +138,7 @@ export function useVerify() {
         if (!mountedRef.current) return;
         setError(err);
         setStatus('error');
+        onErrorRef.current?.(err);
       }
     },
     [clearTimer, scheduleUnblock]

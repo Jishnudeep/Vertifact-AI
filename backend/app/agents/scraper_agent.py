@@ -40,6 +40,7 @@ class ScrapeResult:
     final_url: str
     degraded: bool
     error: Optional[str] = None
+    failure_kind: Optional[str] = None
 
 
 def _collapse(s: str) -> str:
@@ -97,8 +98,8 @@ def _without_userinfo(url: str) -> str:
     return urlunsplit(parts._replace(netloc=parts.netloc.rsplit("@", 1)[1]))
 
 
-def _failure(url: str, reason: str) -> ScrapeResult:
-    return ScrapeResult(headline="", body="", final_url=url, degraded=True, error=reason)
+def _failure(url: str, reason: str, *, failure_kind: Optional[str] = None) -> ScrapeResult:
+    return ScrapeResult(headline="", body="", final_url=url, degraded=True, error=reason, failure_kind=failure_kind)
 
 
 async def scrape_url(
@@ -117,12 +118,12 @@ async def scrape_url(
             transport=transport, resolver=resolver,
         )
     except UnsafeURLError:
-        return _failure(url, "That URL cannot be fetched (it must be a public http(s) address).")
+        return _failure(url, "That URL cannot be fetched (it must be a public http(s) address).", failure_kind="unsafe")
     except (TimeoutError, httpx.TimeoutException):
-        return _failure(url, "The page took too long to load.")
+        return _failure(url, "The page took too long to load.", failure_kind="timeout")
     except Exception as exc:  # noqa: BLE001 — contract: never raises
         logger.info("scrape failed (%s)", type(exc).__name__)
-        return _failure(url, "Could not read that page.")
+        return _failure(url, "Could not read that page.", failure_kind="unreadable")
 
     blocked = page.status in BLOCKED_STATUSES
     try:
@@ -130,12 +131,12 @@ async def scrape_url(
             lambda: parse_article(page.body, page.encoding, og_only=blocked))
     except Exception as exc:  # noqa: BLE001 — contract: never raises
         logger.info("scrape parse failed (%s)", type(exc).__name__)
-        return _failure(page.final_url, "Could not read that page.")
+        return _failure(page.final_url, "Could not read that page.", failure_kind="unreadable")
     final_url = _without_userinfo(page.final_url)
     if not headline:
         message = ("That page blocked access and has no headline we can use."
                    if blocked else "Could not find a headline on that page.")
-        return _failure(final_url, message)
+        return _failure(final_url, message, failure_kind="blocked" if blocked else "no_headline")
 
     degraded = blocked or len(body) < MIN_TEXT_CHARS
     if degraded:

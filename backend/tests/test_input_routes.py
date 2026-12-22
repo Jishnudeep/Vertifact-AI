@@ -144,3 +144,64 @@ def test_image_input_type_on_text_route_rejected():
         res = client.post("/api/verify", json={"input": "some claim text here", "input_type": "image"})
     assert res.status_code == 400
     verify.assert_not_awaited()
+
+
+from google.genai import types
+
+
+def test_url_unsafe_scrape_never_triggers_lookup():
+    scraped = ScrapeResult("", "", "https://internal.example/a", True, "That URL cannot be fetched (it must be a public http(s) address).", failure_kind="unsafe")
+    with patch("app.api.routes.scrape_url", AsyncMock(return_value=scraped)), \
+         patch("app.api.routes.verify_claim", AsyncMock()) as verify, \
+         patch("app.services.grounded_search.run_grounded_agent_with_text", AsyncMock()) as search:
+        res = client.post("/api/verify", json={"input": "https://internal.example/a", "input_type": "url"})
+    assert res.status_code == 400
+    assert res.json()["code"] == "invalid_input"
+    search.assert_not_awaited()
+    verify.assert_not_awaited()
+
+
+def test_url_blocked_with_headline_found_returns_409():
+    scraped = ScrapeResult("", "", "https://apnews.com/article/mars-water", True, "That page blocked access and has no headline we can use.", failure_kind="blocked")
+    md = types.GroundingMetadata(
+        grounding_chunks=[types.GroundingChunk(web=types.GroundingChunkWeb(uri="https://apnews.com/article/mars-water", title="AP News", domain="apnews.com"))],
+        web_search_queries=["ap news query"],
+    )
+    with patch("app.api.routes.scrape_url", AsyncMock(return_value=scraped)), \
+         patch("app.api.routes.verify_claim", AsyncMock()) as verify, \
+         patch("app.services.grounded_search.run_grounded_agent_with_text", AsyncMock(return_value=(md, "NASA confirms water ice found on Mars"))) as search:
+        res = client.post("/api/verify", json={"input": "https://apnews.com/article/mars-water", "input_type": "url"})
+    assert res.status_code == 409
+    assert res.json() == {
+        "error": "Confirm headline",
+        "code": "confirm_headline",
+        "detail": "We found this headline for apnews.com via search. Check it matches the article, then verify.",
+        "suggested_claim": "NASA confirms water ice found on Mars",
+        "source_domain": "apnews.com",
+    }
+    search.assert_awaited_once()
+    verify.assert_not_awaited()
+
+
+def test_url_blocked_with_no_headline_found_returns_400():
+    scraped = ScrapeResult("", "", "https://apnews.com/article/mars-water", True, "That page blocked access and has no headline we can use.", failure_kind="blocked")
+    with patch("app.api.routes.scrape_url", AsyncMock(return_value=scraped)), \
+         patch("app.api.routes.verify_claim", AsyncMock()) as verify, \
+         patch("app.services.grounded_search.run_grounded_agent_with_text", AsyncMock(return_value=(None, ""))) as search:
+        res = client.post("/api/verify", json={"input": "https://apnews.com/article/mars-water", "input_type": "url"})
+    assert res.status_code == 400
+    assert res.json()["code"] == "invalid_input"
+    assert res.json()["detail"] == "That page blocked access and has no headline we can use."
+    search.assert_awaited_once()
+    verify.assert_not_awaited()
+
+
+def test_url_successful_scrape_never_triggers_lookup():
+    scraped = ScrapeResult("NASA confirms water ice on the Moon", "body text", "https://reuters.com/a", False, None, failure_kind=None)
+    with patch("app.api.routes.scrape_url", AsyncMock(return_value=scraped)), \
+         patch("app.api.routes.verify_claim", AsyncMock(return_value=PIPELINE_RESULT)) as verify, \
+         patch("app.services.grounded_search.run_grounded_agent_with_text", AsyncMock()) as search:
+        res = client.post("/api/verify", json={"input": "https://reuters.com/a", "input_type": "url"})
+    assert res.status_code == 200
+    search.assert_not_awaited()
+    verify.assert_awaited_once_with("NASA confirms water ice on the Moon", "url")

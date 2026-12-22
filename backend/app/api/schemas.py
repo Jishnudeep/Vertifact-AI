@@ -68,6 +68,14 @@ class ImageVerifyResponse(VerifyResponse):
     ocr_confidence: float = Field(..., ge=0.0, le=1.0)
 
 
+class ConfirmHeadlineResponse(BaseModel):
+    error: str = "Confirm headline"
+    code: Literal["confirm_headline"] = "confirm_headline"
+    detail: str
+    suggested_claim: str
+    source_domain: str
+
+
 class ErrorResponse(BaseModel):
     error: str
     code: Literal["invalid_input", "non_verifiable_claim", "request_validation", "rate_limited", "all_agents_failed"]

@@ -90,7 +90,11 @@ export default function ClaimInput({
         ? 'rate_limited'
         : null);
 
-    if (code === 'invalid_input' && error.detail) {
+    const isConfirmHeadline = code === 'confirm_headline';
+    if (isConfirmHeadline) {
+      errorMessage = error.detail;
+      isRetryAllowed = false;
+    } else if (code === 'invalid_input' && error.detail) {
       errorMessage = error.detail;
       if (inputKind === 'url') errorMessage += ' ' + ERROR_COPY.url_fallback;
     } else {
@@ -100,7 +104,7 @@ export default function ClaimInput({
     // Allow-list (spec §6): only a total agent failure and an unreachable
     // service offer "Try again". Everything else (input errors, 429, unknown
     // codes) is fixed by changing the input or waiting, not by resending.
-    isRetryAllowed = RETRYABLE_CODES.has(code);
+    isRetryAllowed = !isConfirmHeadline && RETRYABLE_CODES.has(code);
   }
 
   if (pickError) {
@@ -162,21 +166,27 @@ export default function ClaimInput({
         </div>
       </div>
 
-      {/* Error state */}
+      {/* Notice / Error state */}
       {errorMessage && (
-        <div role="alert" className="p-4 rounded-xl bg-red-950/30 border border-red-800/50 text-red-200 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs">
-          <p className="leading-relaxed">{errorMessage}</p>
-          {onRetry && isRetryAllowed && (
-            <button
-              type="button"
-              onClick={onRetry}
-              disabled={isBlocked}
-              className="px-3 py-1 rounded bg-red-800/40 hover:bg-red-800/60 border border-red-700/60 font-semibold transition-colors shrink-0 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
-            >
-              Try again
-            </button>
-          )}
-        </div>
+        error?.code === 'confirm_headline' ? (
+          <div role="status" className="p-4 rounded-xl bg-surface/70 border border-slate-700/80 text-porcelain flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs shadow-lg">
+            <p className="leading-relaxed text-slate-300">{errorMessage}</p>
+          </div>
+        ) : (
+          <div role="alert" className="p-4 rounded-xl bg-red-950/30 border border-red-800/50 text-red-200 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs">
+            <p className="leading-relaxed">{errorMessage}</p>
+            {onRetry && isRetryAllowed && (
+              <button
+                type="button"
+                onClick={onRetry}
+                disabled={isBlocked}
+                className="px-3 py-1 rounded bg-red-800/40 hover:bg-red-800/60 border border-red-700/60 font-semibold transition-colors shrink-0 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+              >
+                Try again
+              </button>
+            )}
+          </div>
+        )
       )}
     </form>
   );
