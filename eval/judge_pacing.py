@@ -13,11 +13,12 @@ No deepeval or network import here; deepeval_runner wires this into its LiteLLM 
 from __future__ import annotations
 
 import random
+import re
 import threading
 import time
 from collections import deque
 from dataclasses import dataclass
-from typing import Callable, Deque, List, Optional, Tuple, TypeVar
+from typing import Callable, Deque, List, Mapping, Optional, Tuple, TypeVar
 
 T = TypeVar("T")
 
@@ -140,6 +141,26 @@ class RateLimiter:
             self.day_tokens -= ticket.tokens
 
 
+def _retry_after(exc: BaseException) -> Optional[str]:
+    """
+    The provider's retry-after, wherever LiteLLM left it. For Groq it rebuilds `exc.response` with
+    no headers and puts the real ones on `exc.litellm_response_headers`.
+    """
+    response = getattr(exc, "response", None)
+    for headers in (getattr(exc, "litellm_response_headers", None), getattr(response, "headers", None)):
+        if not isinstance(headers, Mapping):
+            continue
+        for name, value in headers.items():
+            if str(name).lower() == "retry-after" and value:
+                return str(value)
+    return None
+
+
+def _provider_message(exc: BaseException) -> str:
+    """The 429's own text, which names the limit that was hit, with account ids and keys masked."""
+    return re.sub(r"\b(org|project|gsk)_\w+", r"\1_***", " ".join(str(exc).split()))[:400]
+
+
 def rate_limit_wait(exc: BaseException, attempt: int, base_s: float = 2.0, cap_s: float = 60.0) -> Optional[float]:
     """Seconds to wait before retrying a 429, or None when `exc` is not a rate limit."""
     try:
@@ -148,13 +169,14 @@ def rate_limit_wait(exc: BaseException, attempt: int, base_s: float = 2.0, cap_s
         return None
     if not isinstance(exc, RateLimitError):
         return None
-    response = getattr(exc, "response", None)
-    header = response.headers.get("retry-after") if response is not None else None
+    header = _retry_after(exc)
     if header:
         try:
-            return max(0.0, float(header))
+            seconds = float(header)
         except ValueError:
-            pass
+            seconds = 0.0
+        if seconds > 0:                                   # 0, negative, NaN or a date: back off instead
+            return seconds
     return min(cap_s, base_s * (2 ** attempt))
 
 
@@ -189,10 +211,12 @@ def paced_call(
             limiter.refund(ticket)
             if wait > max_wait_s:
                 raise JudgeQuotaExhausted(f"judge rate limit asks for a {wait:.0f}s wait "
-                                          f"(over {max_wait_s:.0f}s): treating it as a daily limit") from exc
+                                          f"(over {max_wait_s:.0f}s): treating it as a daily limit. "
+                                          f"Provider said: {_provider_message(exc)}") from exc
             if attempt == max_retries:
                 raise JudgeQuotaExhausted(f"judge still rate limited after {max_retries} retries "
-                                          f"(waited {sum(waits):.0f}s)") from exc
+                                          f"(waited {sum(waits):.0f}s). "
+                                          f"Provider said: {_provider_message(exc)}") from exc
             pause = wait + jitter()
             waits.append(pause)
             pause_for(pause)

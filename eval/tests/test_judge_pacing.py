@@ -161,6 +161,91 @@ def test_rate_limit_wait_uses_the_retry_after_header():
     assert rate_limit_wait(_rate_limit_error({"retry-after": "7"}), attempt=0) == 7.0
 
 
+def test_rate_limit_wait_reads_the_headers_litellm_keeps_off_the_response():
+    exc = _rate_limit_error()                              # litellm rebuilds the Groq response without headers
+    exc.litellm_response_headers = {"Retry-After": "9"}    # a plain dict, so the case can vary
+    assert rate_limit_wait(exc, attempt=0) == 9.0
+
+
+@pytest.mark.parametrize("value", ["0", "-3", "nan", "2m59s", "Tue, 22 Dec 2026 06:27:27 GMT"])
+def test_an_unusable_retry_after_falls_back_to_the_backoff(value):
+    exc = _rate_limit_error()
+    exc.litellm_response_headers = {"retry-after": value}
+    assert rate_limit_wait(exc, attempt=2) == rate_limit_wait(_rate_limit_error(), attempt=2) > 0
+
+
+def test_headers_of_an_unexpected_type_do_not_replace_the_429():
+    exc = _rate_limit_error({"retry-after": "7"})
+    exc.litellm_response_headers = "junk"
+    assert rate_limit_wait(exc, attempt=0) == 7.0
+
+
+@pytest.fixture
+def groq_429(monkeypatch):
+    """Raise the error litellm really builds for a Groq 429, from a server on this machine."""
+    import http.server
+    import threading
+
+    litellm = pytest.importorskip("litellm")
+    body = (b'{"error":{"message":"Rate limit reached for model `openai/gpt-oss-120b` in organization '
+            b'`org_01abcDEF` on requests per day (RPD): Limit 100, Used 100. Please try again in 12m57s.",'
+            b'"type":"requests","code":"rate_limit_exceeded"}}')
+
+    requests: List[str] = []
+
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def do_POST(self):
+            requests.append(self.path)
+            self.rfile.read(int(self.headers.get("content-length", 0)))
+            self.send_response(429)
+            self.send_header("retry-after", "777")
+            self.send_header("content-type", "application/json")
+            self.send_header("content-length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, *args):
+            pass
+
+    for name in ("NO_PROXY", "no_proxy"):
+        monkeypatch.setenv(name, "127.0.0.1")
+    server = http.server.HTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+
+    def call():
+        litellm.completion(model="groq/openai/gpt-oss-120b", messages=[{"role": "user", "content": "x"}],
+                           api_key="dummy", api_base=f"http://127.0.0.1:{server.server_port}",
+                           num_retries=0, timeout=10)
+
+    call.requests = requests
+    yield call
+    server.shutdown()
+    server.server_close()
+
+
+def test_a_real_litellm_429_stops_on_groqs_wait_and_says_which_limit(groq_429):
+    clock = FakeClock()
+    lim = _limiter(clock)
+    with pytest.raises(JudgeQuotaExhausted) as caught:
+        paced_call(groq_429, limiter=lim, est_tokens=10, sleep=clock.sleep, jitter=lambda: 0.0)
+    text = str(caught.value)
+    assert "777s" in text and "requests per day (RPD)" in text
+    assert "org_01abcDEF" not in text                      # the account id stays out of logs
+    assert clock.sleeps == [] and lim.day_requests == 0
+    assert len(groq_429.requests) == 1                     # no hidden retry inside litellm
+
+
+def test_running_out_of_retries_reports_the_providers_message():
+    clock = FakeClock()
+
+    def fn():
+        raise RuntimeError("tokens per minute (TPM): Limit 8000")
+
+    with pytest.raises(JudgeQuotaExhausted, match=r"tokens per minute \(TPM\)"):
+        paced_call(fn, limiter=_limiter(clock), est_tokens=10, wait_for=lambda exc, attempt: 1.0,
+                   sleep=clock.sleep, jitter=lambda: 0.0)
+
+
 def test_rate_limit_wait_backs_off_exponentially_without_a_header():
     first = rate_limit_wait(_rate_limit_error(), attempt=0)
     third = rate_limit_wait(_rate_limit_error(), attempt=2)
