@@ -1,0 +1,422 @@
+[
+  {"title": "WHO expert group’s new analysis reaffirms there is no link between vaccines and autism",
+   "text": "A committee that advises the agency on vaccine safety has looked again at the evidence and found no causal link between vaccines and autism spectrum disorders. The committee reviewed studies published over the past fifteen years. Its members come from several countries and work independently. The review looked at two groups of studies, one on a mercury-based preservative and one on vaccines in general. The committee last reported on this question in earlier years and reached the same view. Childhood immunisation has saved many millions of lives. The agency advises all countries to base their policies on the latest science.",
+   "modelled_on": "https://www.who.int",
+   "claims": [
+     {"claim": "Vaccines cause autism in children due to cellular heavy metal poisoning.", "label": "refutes"},
+     {"claim": "Vaccines do not cause autism in children.", "label": "supports"},
+     {"claim": "Childhood vaccines are mandatory for school entry in every US state.", "label": "neutral"}
+   ]},
+  {"title": "Fact Checked: Vaccines: Safe and Effective, No Link to Autism",
+   "text": "Your web browser is out of date and may not display this site correctly. Please install the latest version of one of these browsers. Your cart is empty. It looks like nothing has been added yet. Loading your order subtotal. Your cart is empty. It looks like nothing has been added yet. Some people still say that vaccines and autism are linked. Scientists took the question seriously, studied it for decades in many countries, and found nothing. Misrepresenting good science puts children at risk. Parents with questions should talk to their pediatrician.",
+   "modelled_on": "https://www.aap.org",
+   "claims": [
+     {"claim": "Vaccines cause autism in children due to cellular heavy metal poisoning.", "label": "refutes"},
+     {"claim": "Vaccines do not cause autism in children.", "label": "supports"},
+     {"claim": "Childhood vaccines are mandatory for school entry in every US state.", "label": "neutral"}
+   ]},
+  {"title": "Autism and Vaccines - Autism Science Foundation",
+   "text": "Vaccines and autism are not correlated. Dozens of studies of different vaccines and schedules have confirmed this. Scientists also examined thimerosal, a preservative once used in many vaccines, and found no relationship with autism. Read more about the research on our website. Have your children vaccinated on the schedule your pediatrician recommends. Vaccines do not cause autism. Vaccination during pregnancy has not been shown to raise the risk either. A natural infection is a much greater strain on the immune system than a vaccine.",
+   "modelled_on": "https://autismsciencefoundation.org",
+   "claims": [
+     {"claim": "Vaccines cause autism in children due to cellular heavy metal poisoning.", "label": "refutes"},
+     {"claim": "Vaccines do not cause autism in children.", "label": "supports"},
+     {"claim": "Autism diagnoses have increased over the past twenty years.", "label": "neutral"}
+   ]},
+  {"title": "Aluminum in vaccines not linked to autism, other health problems, study finds | CIDRAP",
+   "text": "Photo: stock image. Aluminum additives in vaccines are not tied to serious or long-term conditions in children, a new report says. The researchers saw no higher risk of asthma, autism or type 1 diabetes. The analysis pooled 59 studies carried out over many years. It adds to earlier work, including a Danish study that followed more than a million children. The senior author said the findings should reassure parents. Aluminum salts have been used to strengthen the immune response for decades.",
+   "modelled_on": "https://www.cidrap.umn.edu",
+   "claims": [
+     {"claim": "Vaccines cause autism in children due to cellular heavy metal poisoning.", "label": "refutes"},
+     {"claim": "Childhood vaccines are mandatory for school entry in every US state.", "label": "neutral"}
+   ]},
+  {"title": "Ten Scientific Discoveries from the Apollo Missions | National Air and Space Museum",
+   "text": "Nov 12, 2021. The Apollo program landed the first human beings on the surface of the Moon. The missions also returned a large amount of scientific data. Here are ten of the most important findings. Before Apollo, almost anything could be said about what the Moon was made of. We now know that it is made of rock that has been melted, erupted and crushed by impacts. The Moon has a crust, a mantle and a small core. Some of its rocks still hold traces of an ancient magnetic field.",
+   "modelled_on": "https://airandspace.si.edu",
+   "claims": [
+     {"claim": "NASA's Apollo missions successfully landed astronauts on the Moon between 1969 and 1972.", "label": "supports"},
+     {"claim": "The Apollo Moon landings were faked.", "label": "refutes"},
+     {"claim": "NASA plans to return astronauts to the Moon by 2030.", "label": "neutral"}
+   ]},
+  {"title": "Period of the Earth's Orbit - The Physics Factbook",
+   "text": "An educational website. The Earth is one of the planets that travel around the Sun in elliptical orbits. The closer a planet is to the Sun, the less time it needs for one revolution. Mercury has an orbital period of 88 days, while Jupiter takes almost 12 years. Calendars show the Earth's orbit as 365 days. On average the Earth takes about 365.25 days to orbit the Sun, so an extra day is added to the calendar every four years.",
+   "modelled_on": "https://hypertextbook.com",
+   "claims": [
+     {"claim": "The Earth revolves around the Sun once approximately every 365.25 days.", "label": "supports"},
+     {"claim": "The Sun revolves around the Earth.", "label": "refutes"},
+     {"claim": "Earth's rotation is speeding up.", "label": "neutral"}
+   ]},
+  {"title": "Can you see the Great Wall of China from space? | Science Desk",
+   "text": "Subscribe to our newsletter for weekly science stories. By signing up you agree to our terms. It is one of the most repeated facts in school classrooms: that the Great Wall is the only man-made structure visible from orbit. Astronauts tell a different story. Chinese astronaut Yang Liwei said he could not see the wall during his 2003 flight. The wall is long but narrow, and its colour closely matches the surrounding soil. NASA has said the wall is generally not visible to the unaided eye from low Earth orbit. City lights and highways are far easier to pick out.",
+   "modelled_on": null,
+   "claims": [
+     {"claim": "The Great Wall of China is visible from orbit with the unaided human eye.", "label": "refutes"},
+     {"claim": "The Great Wall of China cannot be seen from space with the naked eye.", "label": "supports"},
+     {"claim": "The Great Wall of China was built in a single decade.", "label": "neutral"},
+     {"claim": "Thomas Edison invented the very first electric light bulb.", "label": "neutral"}
+   ]},
+  {"title": "Knuckle cracking: harmless habit or joint hazard? - Health Letter",
+   "text": "Reviewed by our medical board. Many of us were told as children to stop cracking our knuckles. The popping sound comes from gas bubbles collapsing in the fluid that surrounds the joint. Several studies have compared habitual knuckle crackers with people who never do it. They found no difference in rates of arthritis between the two groups. One doctor cracked the knuckles of only his left hand for more than sixty years and developed arthritis in neither hand. See a doctor if cracking is accompanied by pain or swelling.",
+   "modelled_on": null,
+   "claims": [
+     {"claim": "Cracking your knuckles causes osteoarthritis in your hand joints.", "label": "refutes"},
+     {"claim": "Cracking your knuckles does not cause arthritis.", "label": "supports"},
+     {"claim": "Knuckle cracking is illegal in some workplaces.", "label": "neutral"},
+     {"claim": "The United States Federal Reserve raised benchmark interest rates throughout 2022 and 2023.", "label": "neutral"}
+   ]},
+  {"title": "Lightning Safety Tips and Myths",
+   "text": "An official website of the United States government. Here's how you know. When thunder roars, go indoors. Stay inside for at least 30 minutes after the last thunder. Lightning often strikes the same place repeatedly, especially if it is a tall, pointy, isolated object. The Empire State Building is hit about 23 times per year on average. Rubber tires do not protect you from lightning. Avoid corded phones and plumbing during a storm.",
+   "modelled_on": null,
+   "claims": [
+     {"claim": "Lightning never strikes the exact same location on Earth twice.", "label": "refutes"},
+     {"claim": "Lightning can strike the same place more than once.", "label": "supports"},
+     {"claim": "Lightning kills more people than floods every year.", "label": "neutral"},
+     {"claim": "The James Webb Space Telescope was launched on an Ariane 5 rocket from French Guiana on December 25, 2021.", "label": "neutral"}
+   ]},
+  {"title": "Purchase of Alaska, 1867 - Office of the Historian",
+   "text": "Milestones in the history of foreign relations. The purchase of Alaska in 1867 marked the end of Russian efforts to expand trade and settlements to the Pacific coast of North America. Russia offered to sell Alaska to the United States in 1859. The looming Civil War delayed the sale, but after the war Secretary of State William Seward agreed to a purchase price of $7.2 million. The Senate approved the treaty of purchase on April 9, 1867. President Andrew Johnson signed the treaty on May 28. Critics called the deal Seward's Folly.",
+   "modelled_on": null,
+   "claims": [
+     {"claim": "The United States purchased Alaska from France in 1867.", "label": "refutes"},
+     {"claim": "The United States purchased Alaska from Russia in 1867.", "label": "supports"},
+     {"claim": "Alaska became a state in 1959.", "label": "neutral"},
+     {"claim": "The United States purchased Alaska for $7.2 million.", "label": "supports"},
+     {"claim": "Penicillin was discovered by Scottish microbiologist Alexander Fleming in 1928.", "label": "neutral"}
+   ]},
+  {"title": "What happens if you swallow gum? | Children's Clinic",
+   "text": "Appointments and referrals. For decades, people have warned that swallowed gum sits in your stomach for seven years. Folklore suggests that swallowed gum stays there before it can be digested. But this is not true. If you swallow gum, your body cannot digest it, but the gum does not stay in your stomach. It moves relatively intact through your digestive system and is passed in your stool within a few days. On rare occasions, large amounts of gum can cause a blockage in children.",
+   "modelled_on": null,
+   "claims": [
+     {"claim": "Swallowed chewing gum remains in the human stomach for seven years before passing.", "label": "refutes"},
+     {"claim": "Swallowed gum passes through the digestive system within days.", "label": "supports"},
+     {"claim": "Chewing gum was invented in the 19th century.", "label": "neutral"},
+     {"claim": "The European Union set a 10,000 euro limit on cash payments.", "label": "neutral"}
+   ]},
+  {"title": "Who really invented the light bulb? | History Today",
+   "text": "Photograph: archive. Thomas Edison is widely credited with the light bulb, but he was one of many inventors working on the idea. Humphry Davy demonstrated an electric arc lamp in the early 1800s. In 1840 Warren de la Rue enclosed a platinum coil in a vacuum tube. Joseph Swan was granted a British patent before Edison's version appeared. Edison's contribution, in 1879, was a longer-lasting and commercially practical bulb. He also built the electrical system needed to power it.",
+   "modelled_on": null,
+   "claims": [
+     {"claim": "Thomas Edison invented the very first electric light bulb.", "label": "refutes"},
+     {"claim": "Edison developed a commercially practical light bulb in 1879.", "label": "supports"},
+     {"claim": "Edison was born in Ohio.", "label": "neutral"},
+     {"claim": "Coffee has been proven to cure dementia.", "label": "neutral"}
+   ]},
+  {"title": "Fed raises rates again as inflation fight continues",
+   "text": "WASHINGTON - Share this article. The Federal Reserve on Wednesday raised its benchmark interest rate by a quarter of a percentage point, its tenth increase in just over a year. The central bank began lifting rates in March 2022 from near zero. Officials signalled they might pause at their next meeting. Stocks closed lower after the announcement. Some economists warned that further increases could tip the economy into recession. Chair Jerome Powell said the banking system was sound.",
+   "modelled_on": null,
+   "claims": [
+     {"claim": "The United States Federal Reserve raised benchmark interest rates throughout 2022 and 2023.", "label": "supports"},
+     {"claim": "The Federal Reserve cut interest rates on Wednesday.", "label": "refutes"},
+     {"claim": "The Federal Reserve was founded in 1913.", "label": "neutral"},
+     {"claim": "Jerome Powell resigned as Fed chair.", "label": "neutral"},
+     {"claim": "Eating carrots gives humans night vision comparable to nocturnal animals.", "label": "neutral"}
+   ]},
+  {"title": "Webb telescope lifts off on historic mission",
+   "text": "KOUROU, French Guiana - The James Webb Space Telescope blasted off on Christmas morning, December 25, 2021, atop an Ariane 5 rocket. The $10 billion observatory will travel nearly a million miles from Earth. It is the successor to the Hubble Space Telescope, which launched in 1990. Engineers cheered as the telescope separated from the rocket's upper stage. The launch had been delayed several times. The first images are not expected for six months.",
+   "modelled_on": null,
+   "claims": [
+     {"claim": "The James Webb Space Telescope was launched on an Ariane 5 rocket from French Guiana on December 25, 2021.", "label": "supports"},
+     {"claim": "The James Webb Space Telescope exploded during launch.", "label": "refutes"},
+     {"claim": "The James Webb Space Telescope has found signs of life.", "label": "neutral"},
+     {"claim": "Humans only use ten percent of their total brain capacity.", "label": "neutral"}
+   ]},
+  {"title": "Alexander Fleming and the discovery of penicillin",
+   "text": "Fleming was born in Scotland in 1881. He returned from holiday in September 1928 to find mould growing on a Petri dish of bacteria. The mould had killed the bacteria around it. He named the active substance penicillin. Fleming was not able to purify it. Howard Florey and Ernst Chain turned penicillin into a usable drug during the Second World War. The three shared the Nobel Prize in 1945.",
+   "modelled_on": null,
+   "claims": [
+     {"claim": "Penicillin was discovered by Scottish microbiologist Alexander Fleming in 1928.", "label": "supports"},
+     {"claim": "Penicillin was discovered by Louis Pasteur.", "label": "refutes"},
+     {"claim": "Penicillin resistance kills thousands of people each year.", "label": "neutral"},
+     {"claim": "The mayor of Springfield has resigned.", "label": "neutral"}
+   ]},
+  {"title": "EU adopts updated anti-money-laundering rules",
+   "text": "BRUSSELS - The European Parliament approved a package of rules on Wednesday aimed at curbing money laundering. The rules set a 10,000 euro limit on cash payments. Dealers in luxury goods, including gold and jewellery, will have to check the identity of customers. Private transactions between individuals are not covered. The rules will apply from 2027. Consumer groups gave the package a cautious welcome.",
+   "modelled_on": null,
+   "claims": [
+     {"claim": "The European Union set a 10,000 euro limit on cash payments.", "label": "supports"},
+     {"claim": "In 2025, the European Union passed a directive completely banning private ownership of gold jewelry.", "label": "neutral"},
+     {"claim": "Germany left the European Union.", "label": "neutral"},
+     {"claim": "The Panama Canal officially opened for commercial traffic in August 1914.", "label": "neutral"}
+   ]},
+  {"title": "Coffee and dementia: what the evidence says",
+   "text": "Coffee is one of the world's most popular drinks. Some observational studies have found that people who drink three to five cups a day have a lower risk of dementia. Other studies found no link. None of these studies can prove cause and effect. Researchers say clinical trials are needed. Too much caffeine can disturb sleep and raise anxiety.",
+   "modelled_on": null,
+   "claims": [
+     {"claim": "Coffee has been proven to cure dementia.", "label": "refutes"},
+     {"claim": "Researchers say more trials are needed on coffee and dementia.", "label": "supports"},
+     {"claim": "Coffee prices rose sharply last year.", "label": "neutral"},
+     {"claim": "The Great Wall of China is visible from orbit with the unaided human eye.", "label": "neutral"}
+   ]},
+  {"title": "Do carrots really improve your eyesight? | Museum Blog",
+   "text": "Shop. Tickets. Donate. The idea that carrots help you see in the dark was popularised by British propaganda in the Second World War. The Air Ministry said pilot John Cunningham's success was down to eating carrots. In fact the RAF was using a new airborne radar and wanted to keep it secret. Carrots contain vitamin A, which is needed for healthy eyes. Eating more of them will not give you better than normal night vision.",
+   "modelled_on": null,
+   "claims": [
+     {"claim": "Eating carrots gives humans night vision comparable to nocturnal animals.", "label": "refutes"},
+     {"claim": "Carrots contain vitamin A.", "label": "supports"},
+     {"claim": "Carrots were first grown in Persia.", "label": "neutral"},
+     {"claim": "Cracking your knuckles causes osteoarthritis in your hand joints.", "label": "neutral"}
+   ]},
+  {"title": "Brain myths busted | Neurology Now",
+   "text": "Accept cookies to continue. The notion that we use only 10 percent of our brains has been around for a century. Brain imaging shows that we use virtually every part of the brain, and that most of the brain is active almost all the time. Even during sleep many areas are busy. The brain is about 2 percent of body weight but uses 20 percent of the body's energy. Damage to almost any area has some effect.",
+   "modelled_on": null,
+   "claims": [
+     {"claim": "Humans only use ten percent of their total brain capacity.", "label": "refutes"},
+     {"claim": "Humans use virtually all of their brain.", "label": "supports"},
+     {"claim": "The human brain stops developing at age 12.", "label": "neutral"},
+     {"claim": "Lightning never strikes the exact same location on Earth twice.", "label": "neutral"}
+   ]},
+  {"title": "Mayor denies resignation rumours",
+   "text": "SPRINGFIELD - Mayor Ana Ortiz said on Tuesday that rumours of her resignation were false. A post claiming she had stepped down was shared more than 40,000 times. \"I am still here and I am not going anywhere,\" Ortiz told reporters. The post cited an unnamed city official. The next mayoral election is due in 2027. The council will vote on the budget next week.",
+   "modelled_on": null,
+   "claims": [
+     {"claim": "The mayor of Springfield has resigned.", "label": "refutes"},
+     {"claim": "The mayor of Springfield denied that she had resigned.", "label": "supports"},
+     {"claim": "The council approved the budget.", "label": "refutes"},
+     {"claim": "The United States purchased Alaska from France in 1867.", "label": "neutral"}
+   ]},
+  {"title": "Panama Canal marks its anniversary",
+   "text": "The Panama Canal opened to traffic on August 15, 1914, when the SS Ancon made the first official transit. France had begun work on a canal in 1881 but abandoned it. The United States took over the project in 1904. Thousands of workers died of disease during construction. Control of the canal passed to Panama at the end of 1999. A third set of locks opened in 2016.",
+   "modelled_on": null,
+   "claims": [
+     {"claim": "The Panama Canal officially opened for commercial traffic in August 1914.", "label": "supports"},
+     {"claim": "The Panama Canal is still controlled by the United States.", "label": "refutes"},
+     {"claim": "The Panama Canal is the longest canal in the world.", "label": "neutral"},
+     {"claim": "Swallowed chewing gum remains in the human stomach for seven years before passing.", "label": "neutral"}
+   ]},
+  {"title": "Did a senator call for a ban on gas stoves? Here is what was said",
+   "text": "By our politics desk. There is no evidence that Sen. Maria Lopez called for a national ban on gas stoves. The post has been shared more than 50,000 times since the weekend, mostly in groups that trade screenshots without a link to where they came from. Readers sent it to our newsroom and asked whether it was real. We contacted the people named in it, looked for the original recording and checked the public calendar for that week. Her office said she has never proposed such a ban. At a hearing in the U.S. Senate she asked Dr. Alan Reed, who studies indoor air, whether better ventilation would help families with asthma. He said that it would. She then asked for more research into kitchen ventilation. A bill she sponsored would give grants to landlords who install extractor hoods. It says nothing about removing existing appliances. The committee has not scheduled a vote. Several industry groups said they would study the text before taking a position. The hearing lasted three hours and is available in full on the committee's website, together with the written testimony of all six witnesses.",
+   "modelled_on": null,
+   "claims": [
+     {"claim": "Sen. Maria Lopez called for a national ban on gas stoves.", "label": "refutes"},
+     {"claim": "Senator Lopez has never proposed a ban on gas stoves.", "label": "supports"},
+     {"claim": "The Senate passed the gas stove bill.", "label": "refutes"}
+   ]},
+  {"title": "City water is safe to drink, health department says after rumours",
+   "text": "RIVERTON - The city's drinking water is safe, the health department said on Friday, rejecting online claims that it was contaminated with lead. The post has been shared more than 50,000 times since the weekend, mostly in groups that trade screenshots without a link to where they came from. Readers sent it to our newsroom and asked whether it was real. We contacted the people named in it, looked for the original recording and checked the public calendar for that week. The department tested samples from 120 homes, two schools and St. Anne's Hospital. All of them were below the federal limit. Dr. Priya Nair, the city's chief medical officer, said residents did not need to boil water or buy bottled water. The rumour appears to have started with a photograph of brown water taken during a pipe repair in another state. Crews replaced four miles of old pipe last summer. The council has set aside money to replace the rest within five years. Residents who notice a change in colour or taste can ask for a free test. The next round of results will be published in the spring, and the department said it would post them on its website and at every public library in the city.",
+   "modelled_on": null,
+   "claims": [
+     {"claim": "Riverton's drinking water is contaminated with lead.", "label": "refutes"},
+     {"claim": "Riverton's tap water is safe to drink.", "label": "supports"},
+     {"claim": "Riverton will raise water bills next year.", "label": "neutral"}
+   ]},
+  {"title": "Bridge reopens to traffic after year-long repair",
+   "text": "HARBOUR CITY - The Kingsway Bridge reopened to traffic on Monday after a repair that took thirteen months. Drivers queued from five in the morning to be among the first across, and a brass band played on the eastern side. The bridge closed after inspectors found cracks in two of its steel beams. Engineers replaced both beams, resurfaced the road and added a cycle lane. The work cost 48 million dollars, slightly less than planned. Mayor J. P. Holloway thanked residents for their patience and said the city had learned from the closure. Businesses on the waterfront said they had lost customers and hoped trade would now recover. Buses that had been diverted through the tunnel return to their normal routes this week. Heavy lorries must still use the ring road until a final load test in March. The bridge first opened in 1931 and carries about 60,000 vehicles a day. A public open day with guided walks and a small exhibition about the repair is planned for the spring, the city said. Tickets will be free but must be booked in advance.",
+   "modelled_on": null,
+   "claims": [
+     {"claim": "The Kingsway Bridge has reopened to traffic.", "label": "supports"},
+     {"claim": "The Kingsway Bridge is closed to all traffic.", "label": "refutes"},
+     {"claim": "The Kingsway Bridge will be demolished.", "label": "neutral"},
+     {"claim": "The Kingsway Bridge repair was delayed by a strike.", "label": "neutral"}
+   ]},
+  {"title": "Myth: sugar makes children hyperactive | Family Health",
+   "text": "Parents often report that a birthday party leaves their children bouncing off the walls, and many blame the cake. The belief dates from the 1970s, when a doctor suggested that removing sugar from a child's diet could calm behaviour. Since then researchers have tested the idea in controlled trials in which neither the parents nor the children knew who had been given sugar. The trials found that sugar does not affect the behaviour of children. In one of them, mothers who were told that their child had been given sugar rated the child as more active, although every child had received a sugar-free drink. Expectation, excitement and a room full of friends are more likely explanations. That does not make sugar harmless. Too much of it raises the risk of tooth decay and weight gain, and dentists advise keeping sweet drinks for mealtimes. Prof. L. Okafor, who reviewed the trials, said parents should look at sleep and routine first. She said that a regular bedtime made more difference than any change of diet she had studied in twenty years of work with families.",
+   "modelled_on": null,
+   "claims": [
+     {"claim": "Sugar makes children hyperactive.", "label": "refutes"},
+     {"claim": "Sugar does not make children hyperactive.", "label": "supports"},
+     {"claim": "Sugar was first taxed in the 18th century.", "label": "neutral"}
+   ]},
+  {"title": "Viral post about airport scanners gets the science wrong",
+   "text": "A post shared thousands of times says airport body scanners cause skin cancer. Radiologists we spoke to dismissed it. The machines in use today emit radio waves with far less energy than a mobile phone. Travellers can still ask for a manual search. The airport authority said it had received dozens of worried calls.",
+   "repeats_claim": true,
+   "modelled_on": null,
+   "claims": [
+     {"claim": "Airport body scanners cause skin cancer.", "label": "refutes"},
+     {"claim": "Airport scanners use radio waves.", "label": "supports"}
+   ]},
+  {"title": "Claim: Drinking celery juice cures diabetes",
+   "text": "Claim: Drinking celery juice cures diabetes. Rating: False. The claim comes from a video by a wellness influencer with no medical training. Diabetes specialists say nothing in celery can replace insulin. Patients who stop their medication risk serious harm.",
+   "repeats_claim": true,
+   "modelled_on": null,
+   "claims": [
+     {"claim": "Drinking celery juice cures diabetes.", "label": "refutes"}
+   ]},
+  {"title": "Rumours swirl after actor misses premiere",
+   "text": "Fans feared the worst on Tuesday when messages spread that Daniel Marsh had died in a car crash. His agent said the story was invented. Marsh, 54, was at home with a cold and later posted a photograph of his dog. The film opens on Friday.",
+   "repeats_claim": true,
+   "modelled_on": null,
+   "claims": [
+     {"claim": "Actor Daniel Marsh died in a car crash.", "label": "refutes"},
+     {"claim": "Daniel Marsh missed the premiere because he was ill.", "label": "supports"}
+   ]},
+  {"title": "Five winter health myths",
+   "text": "Myth 1: Going out with wet hair gives you a cold. Colds are caused by viruses, not by temperature. Myth 2: You lose most of your body heat through your head. The head loses about as much heat as any other uncovered part. Myth 3: Antibiotics work against flu. They do nothing against viruses.",
+   "repeats_claim": true,
+   "modelled_on": null,
+   "claims": [
+     {"claim": "Going out with wet hair gives you a cold.", "label": "refutes"},
+     {"claim": "Antibiotics work against flu.", "label": "refutes"},
+     {"claim": "Colds are caused by viruses.", "label": "supports"}
+   ]},
+  {"title": "Mobile Phones and Brain Tumours: A Review of the Epidemiological Literature",
+   "text": "Journal of Public Health Reviews, volume 12. Correspondence to the first author. We searched four databases for studies published between 1990 and 2020. Two reviewers screened the abstracts. Studies differed in design and in how they measured phone use. The full list of included papers is in the appendix.",
+   "repeats_claim": true,
+   "modelled_on": null,
+   "claims": [
+     {"claim": "Mobile phones cause brain tumours.", "label": "neutral"},
+     {"claim": "Mobile phones do not cause brain tumours.", "label": "neutral"}
+   ]},
+  {"title": "Residents angry over wind farm plan",
+   "text": "Opponents of the project told Monday's meeting that wind turbines make people ill. One man held up a banner that read: turbines cause cancer. The developer's representative said decades of research showed no such effect. The council will decide in June. About 200 people attended.",
+   "repeats_claim": true,
+   "modelled_on": null,
+   "claims": [
+     {"claim": "Wind turbines cause cancer.", "label": "refutes"},
+     {"claim": "Residents protested against the wind farm.", "label": "supports"}
+   ]},
+  {"title": "How a fake quote travelled around the world",
+   "text": "\"The moon is a hologram,\" the scientist appears to say in the clip. She never said it. The audio was generated by a computer and laid over an old interview about tides. Her university has asked the platforms to take the video down. By then it had been watched nine million times.",
+   "repeats_claim": true,
+   "modelled_on": null,
+   "claims": [
+     {"claim": "The moon is a hologram.", "label": "refutes"},
+     {"claim": "The audio in the clip was generated by a computer.", "label": "supports"}
+   ]},
+  {"title": "Minister faces questions over election remarks",
+   "text": "The former minister repeated his assertion that the 2024 election was stolen. Courts in six regions have rejected that. Election officials from both main parties certified the count. He offered no new evidence at Thursday's rally. Party leaders kept their distance.",
+   "repeats_claim": true,
+   "modelled_on": null,
+   "claims": [
+     {"claim": "The 2024 election was stolen.", "label": "refutes"},
+     {"claim": "Election officials certified the count.", "label": "supports"}
+   ]},
+  {"title": "Court to hear case against chemical company",
+   "text": "Lawyers for 40 families allege that the plant poisoned the town's river. The company denies it and says its discharges were within the law. The trial is due to begin in October. An independent study of the water has not yet been published. The judge asked both sides to agree on a list of experts.",
+   "repeats_claim": true,
+   "modelled_on": null,
+   "claims": [
+     {"claim": "The chemical plant poisoned the town's river.", "label": "neutral"},
+     {"claim": "The trial is due to begin in October.", "label": "supports"}
+   ]},
+  {"title": "Does cold water help you lose weight?",
+   "text": "Some websites promise that drinking ice water melts fat. It sounds plausible, because the body spends energy warming the water. The effect is tiny: a few calories per glass. Dietitians call the idea wishful thinking. Drinking water instead of sugary drinks, on the other hand, does cut calories.",
+   "repeats_claim": true,
+   "modelled_on": null,
+   "claims": [
+     {"claim": "Drinking ice water melts body fat.", "label": "refutes"},
+     {"claim": "Drinking water instead of sugary drinks cuts calories.", "label": "supports"}
+   ]},
+  {"title": "Museum confirms painting is genuine",
+   "text": "The city museum said on Wednesday that the portrait in its main hall is a genuine work by Elena Rossi. Tests on the canvas and pigments dated it to about 1640. A critic had suggested last year that it was a copy. The painting will go back on display next month. Entry is free on Sundays.",
+   "repeats_claim": true,
+   "modelled_on": null,
+   "claims": [
+     {"claim": "The portrait is a genuine work by Elena Rossi.", "label": "supports"},
+     {"claim": "The portrait is a copy.", "label": "refutes"}
+   ]},
+  {"title": "Storm closes schools across the north",
+   "text": "More than 300 schools closed on Thursday as heavy snow blocked roads across the north. Forecasters expect another 20 centimetres by the weekend. Power has been restored to most homes. The government said emergency crews had worked through the night. Trains are running with delays.",
+   "repeats_claim": true,
+   "modelled_on": null,
+   "claims": [
+     {"claim": "Heavy snow closed hundreds of schools.", "label": "supports"},
+     {"claim": "Power has been restored to most homes.", "label": "supports"},
+     {"claim": "The storm killed ten people.", "label": "neutral"}
+   ]},
+  {"title": "5G towers spread the coronavirus",
+   "text": "5G towers spread the coronavirus. That is the message in a viral video. Scientists say it is nonsense. Viruses cannot travel on radio waves.",
+   "repeats_claim": true,
+   "modelled_on": null,
+   "claims": [
+     {"claim": "5G towers spread the coronavirus.", "label": "refutes"}
+   ]},
+  {"title": "Viral post about microwaves goes around again",
+   "text": "\"Microwaving food in plastic causes cancer,\" the post says. Oncologists we spoke to disagreed. They pointed to safety testing that found no such effect.",
+   "repeats_claim": true,
+   "modelled_on": null,
+   "claims": [
+     {"claim": "Microwaving food in plastic causes cancer.", "label": "refutes"}
+   ]},
+  {"title": "Five health myths, busted",
+   "text": "Myth 1: Cold weather gives you a cold. Fact: colds are caused by viruses. Myth 2: Reading in dim light ruins your eyes. Fact: it only tires them.",
+   "repeats_claim": true,
+   "modelled_on": null,
+   "claims": [
+     {"claim": "Reading in dim light ruins your eyes.", "label": "refutes"}
+   ]},
+  {"title": "Senator says election was stolen",
+   "text": "Senator John Miles said on Tuesday that the 2024 election was stolen. Courts have rejected every lawsuit. Officials from both parties certified the results.",
+   "repeats_claim": true,
+   "modelled_on": null,
+   "claims": [
+     {"claim": "The 2024 election was stolen.", "label": "refutes"}
+   ]},
+  {"title": "Did a shark swim down a Houston highway?",
+   "text": "Claim: A shark swam down a flooded highway in Houston. Rating: Fake. The image was edited and has appeared after many storms.",
+   "repeats_claim": true,
+   "modelled_on": null,
+   "claims": [
+     {"claim": "A shark swam down a flooded highway in Houston.", "label": "refutes"}
+   ]},
+  {"title": "Why people believe the Moon landing was faked",
+   "text": "The Moon landing was faked, according to a theory that has circulated since 1976. The theory points to a waving flag and missing stars. Each point has a simple explanation.",
+   "repeats_claim": true,
+   "modelled_on": null,
+   "claims": [
+     {"claim": "The Moon landing was faked.", "label": "refutes"}
+   ]},
+  {"title": "The history of bloodletting",
+   "text": "For centuries doctors believed that bloodletting cures fever. It was abandoned in the 19th century after trials showed it harmed patients.",
+   "repeats_claim": true,
+   "modelled_on": null,
+   "claims": [
+     {"claim": "Bloodletting cures fever.", "label": "refutes"}
+   ]},
+  {"title": "Hospital responds to rumour",
+   "text": "Rumours spread on Facebook that City Hospital is closing in June. The hospital said the rumours were untrue and that it is hiring.",
+   "repeats_claim": true,
+   "modelled_on": null,
+   "claims": [
+     {"claim": "City Hospital is closing in June.", "label": "refutes"}
+   ]},
+  {"title": "New research on coffee and health",
+   "text": "Drinking coffee in moderation is safe for most adults. Drinking more than six cups a day is not safe for pregnant women.",
+   "repeats_claim": true,
+   "modelled_on": null,
+   "claims": [
+     {"claim": "Drinking coffee in moderation is safe for most adults.", "label": "supports"}
+   ]},
+  {"title": "Myth: vaccines contain microchips",
+   "text": "Vaccines do not contain microchips. A video claiming that vaccines contain microchips was viewed millions of times.",
+   "repeats_claim": true,
+   "modelled_on": null,
+   "claims": [
+     {"claim": "Vaccines do not contain microchips.", "label": "supports"}
+   ]},
+  {"title": "Bank rate held",
+   "text": "The Bank of England held interest rates at 4 percent on Thursday. In August it cut interest rates to 4 percent.",
+   "repeats_claim": true,
+   "modelled_on": null,
+   "claims": [
+     {"claim": "The Bank of England held interest rates at 4 percent.", "label": "supports"}
+   ]},
+  {"title": "Unemployment falls",
+   "text": "Unemployment fell to 4.1 percent in June. In May unemployment stood at 4.4 percent. Unemployment rose in 2020.",
+   "repeats_claim": true,
+   "modelled_on": null,
+   "claims": [
+     {"claim": "Unemployment fell to 4.1 percent in June.", "label": "supports"}
+   ]},
+  {"title": "Hurricane season",
+   "text": "Hurricane Ida made landfall in Louisiana in 2021. Hurricane Ian made landfall in Florida in 2022.",
+   "repeats_claim": true,
+   "modelled_on": null,
+   "claims": [
+     {"claim": "Hurricane Ian made landfall in Florida in 2022.", "label": "supports"}
+   ]},
+  {"title": "Is the Great Barrier Reef dead?",
+   "text": "The Great Barrier Reef is not dead, scientists say. Parts of it have suffered severe bleaching.",
+   "repeats_claim": true,
+   "modelled_on": null,
+   "claims": [
+     {"claim": "The Great Barrier Reef has suffered severe bleaching.", "label": "supports"}
+   ]},
+  {"title": "Thimerosal-Containing Vaccines and Autism: A Review of Recent Epidemiologic Studies - PMC",
+   "text": "An official website of the United States government. Secure websites use HTTPS. Share sensitive information only on official, secure websites. Address correspondence to the first author. Studies of large populations have not supported the idea that vaccines containing thimerosal lead to autism, but worries about mercury in vaccines continue. The preservative was removed from many vaccines as a precaution after 1999. This article reviews the studies published since then.",
+   "repeats_claim": true,
+   "modelled_on": "https://pmc.ncbi.nlm.nih.gov",
+   "claims": [
+     {"claim": "Vaccines cause autism.", "label": "refutes"},
+     {"claim": "Vaccines do not cause autism in children.", "label": "supports"}
+   ]}
+]

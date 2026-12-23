@@ -1,6 +1,8 @@
 """
 Calibrate the provisional NLI thresholds from Plans 1-2 on labeled pair sets.
-  stance:       STANCE_MIN_PROB (crossref_agent) — maximize accuracy, ties -> stricter
+  stance:       STANCE_MIN_PROB (services/stance) — maximize accuracy, ties -> stricter. Read the recommendation
+                next to false_refutes and false_supports: accuracy counts a wrong side like a missed one
+  relevance:    stance_min_relevance (config) — reported per floor; prefer fewer false refutes
   equivalence:  EQUIVALENCE_MIN_ENTAILMENT (claim_equivalence) — lowest threshold with ZERO
                 false positives; a missed cache hit is cheap, a wrong one is a safety failure.
 Usage: uv run python eval/calibrate_nli.py   (loads the real model; prints a JSON report)
@@ -17,25 +19,40 @@ for p in (BASE_DIR, BASE_DIR / "backend"):
         sys.path.insert(0, str(p))
 
 from app.services.nli import NLIScores, classify_pairs  # noqa: E402
+from app.services.stance import STANCE_MIN_PROB, SentenceScores, resolve_stance, score_evidence  # noqa: E402
 
 DATASETS = BASE_DIR / "eval" / "datasets"
 THRESHOLDS = [round(0.5 + 0.05 * i, 2) for i in range(10)]  # 0.50 .. 0.95
+RELEVANCE_FLOORS = [0.0, 0.4, 0.5, 0.55, 0.6, 0.65, 0.7]
 
 
-def _stance_label(s: NLIScores, t: float) -> str:
-    if s.entailment >= t and s.entailment > s.contradiction:
-        return "supports"
-    if s.contradiction >= t and s.contradiction > s.entailment:
-        return "refutes"
-    return "neutral"
+def load_stance_rows() -> List[Dict[str, Any]]:
+    """
+    {title, text, claim, label, repeats_claim} rows: one-sentence pairs plus whole articles. The articles matter: the
+    one-sentence pairs could not show that a decisive sentence is lost inside a page-length premise. `repeats_claim` marks pages
+    that repeat a claim to debunk, report or attribute it.
+    """
+    pairs = json.loads((DATASETS / "stance_pairs.json").read_text(encoding="utf-8"))
+    articles = json.loads((DATASETS / "stance_articles.json").read_text(encoding="utf-8"))
+    return [{"title": "", "text": p["premise"], "claim": p["claim"], "label": p["label"], "repeats_claim": False}
+            for p in pairs] + [
+        {"title": a["title"], "text": a["text"], "repeats_claim": a.get("repeats_claim", False), **c}
+        for a in articles for c in a["claims"]]
 
 
-def sweep_stance(rows: List[Dict[str, Any]], scores: Sequence[NLIScores], thresholds: Sequence[float]) -> List[Dict[str, Any]]:
-    out = []
-    for t in thresholds:
-        correct = sum(_stance_label(s, t) == r["label"] for r, s in zip(rows, scores))
-        out.append({"threshold": t, "accuracy": round(correct / len(rows), 4)})
-    return out
+def stance_metrics(rows: List[Dict[str, Any]], scores: Sequence[Sequence[SentenceScores]], threshold: float) -> Dict[str, Any]:
+    """Accuracy, plus the errors that cost most: a source counted on a side it does not take."""
+    labels = [resolve_stance(s, threshold)[0] for s in scores]
+    return {
+        "accuracy": round(sum(got == r["label"] for got, r in zip(labels, rows)) / len(rows), 4),
+        "false_refutes": sum(got == "refutes" != r["label"] for got, r in zip(labels, rows)),
+        "false_supports": sum(got == "supports" != r["label"] for got, r in zip(labels, rows)),
+    }
+
+
+def sweep_stance(rows: List[Dict[str, Any]], scores: Sequence[Sequence[SentenceScores]], thresholds: Sequence[float]) -> List[Dict[str, Any]]:
+    """`scores` holds each row's evidence-sentence scores (services/stance.score_evidence)."""
+    return [{"threshold": t, **stance_metrics(rows, scores, t)} for t in thresholds]
 
 
 def sweep_equivalence(rows: List[Dict[str, Any]], scores: Sequence[Tuple[NLIScores, NLIScores]], thresholds: Sequence[float]) -> List[Dict[str, Any]]:
@@ -60,27 +77,40 @@ def recommend(stance_sweep: List[Dict[str, Any]], equivalence_sweep: List[Dict[s
 
 
 def run_calibration() -> Dict[str, Any]:
-    from app.agents.crossref_agent import STANCE_MIN_PROB
+    from app.config import settings
     from app.services.claim_equivalence import EQUIVALENCE_MIN_ENTAILMENT, numbers_match
 
-    stance_rows = json.loads((DATASETS / "stance_pairs.json").read_text(encoding="utf-8"))
+    stance_rows = load_stance_rows()
+    items = [(r["claim"], (r["title"], r["text"])) for r in stance_rows]
     equiv_rows = json.loads((DATASETS / "equivalence_pairs.json").read_text(encoding="utf-8"))
 
-    stance_scores = classify_pairs([(r["premise"], r["claim"]) for r in stance_rows])
+    stance_scores = score_evidence(items)
+    relevance_sweep = [
+        {"min_relevance": floor, **stance_metrics(stance_rows, score_evidence(items, floor), STANCE_MIN_PROB)}
+        for floor in RELEVANCE_FLOORS]
     # The number guard runs before NLI in production; mirror that here.
     nli_rows = [r for r in equiv_rows if numbers_match(r["a"], r["b"])]
     flat = classify_pairs([p for r in nli_rows for p in ((r["b"], r["a"]), (r["a"], r["b"]))])
     equiv_scores = list(zip(flat[0::2], flat[1::2]))
+
+    def group_metrics(repeats_claim: bool) -> Dict[str, Any]:
+        rows, scores = zip(*[(r, s) for r, s in zip(stance_rows, stance_scores) if r["repeats_claim"] is repeats_claim])
+        return stance_metrics(list(rows), scores, STANCE_MIN_PROB)
 
     stance_sweep = sweep_stance(stance_rows, stance_scores, THRESHOLDS)
     equiv_sweep = sweep_equivalence(nli_rows, equiv_scores, THRESHOLDS)
     current_equiv = sweep_equivalence(nli_rows, equiv_scores, [EQUIVALENCE_MIN_ENTAILMENT])[0]
     return {
         "stance_sweep": stance_sweep,
+        "relevance_sweep": relevance_sweep,
         "equivalence_sweep": equiv_sweep,
         "recommendation": recommend(stance_sweep, equiv_sweep),
         "current": {
             "stance_min_prob": STANCE_MIN_PROB,
+            "stance_min_relevance": settings.stance_min_relevance,
+            "stance": stance_metrics(stance_rows, stance_scores, STANCE_MIN_PROB),
+            "stance_ordinary_rows": group_metrics(False),
+            "stance_repeats_claim_rows": group_metrics(True),
             "equivalence_min_entailment": EQUIVALENCE_MIN_ENTAILMENT,
             "equivalence_false_positives": current_equiv["false_positives"],
         },
