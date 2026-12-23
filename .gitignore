@@ -74,6 +74,8 @@ eval/**/*.out.json
 # reviewed Track 3.1 deliverable produced with live keys (R7.B3).
 eval/results/*.json
 !eval/results/.gitkeep
+# The recorded gate D6 result: test_live_guardrail_gate_d6 checks this file.
+!eval/results/deepeval_guardrail.json
 eval/metrics/*.png
 eval/results/evidence_cache/
 eval/results/traces/
