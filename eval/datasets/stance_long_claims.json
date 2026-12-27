@@ -1,0 +1,141 @@
+{
+  "tuning": [
+    {"article": "Purchase of Alaska, 1867 - Office of the Historian", "claims": [
+      {"claim": "The United States bought Alaska from France in 1867 and paid more than fifty million dollars for it.", "label": "refutes", "kind": "false"},
+      {"claim": "The United States purchased Alaska from Russia in 1867 and paid $7.2 million for it.", "label": "supports", "kind": "true"},
+      {"claim": "Alaska was purchased from Russia in 1867 and became the 49th US state in 1959.", "label": "neutral", "kind": "true"}
+    ]},
+    {"article": "Period of the Earth's Orbit - The Physics Factbook", "claims": [
+      {"claim": "The Sun revolves around the Earth once every day, and the Earth itself never moves through space.", "label": "refutes", "kind": "false"},
+      {"claim": "The Earth travels around the Sun in an elliptical orbit and takes about 365.25 days to complete it.", "label": "supports", "kind": "true"}
+    ]},
+    {"article": "Knuckle cracking: harmless habit or joint hazard? - Health Letter", "claims": [
+      {"claim": "Cracking your knuckles every day wears away the cartilage and gives you arthritis in both hands by middle age.", "label": "refutes", "kind": "false"},
+      {"claim": "Knuckle cracking is caused by gas bubbles in the joint fluid and does not lead to arthritis.", "label": "supports", "kind": "true"}
+    ]},
+    {"article": "Do carrots really improve your eyesight? | Museum Blog", "claims": [
+      {"claim": "Carrots give people perfect night vision and were the reason British pilots shot down enemy bombers in the dark.", "label": "refutes", "kind": "false"},
+      {"claim": "Carrots contain vitamin A and are good for healthy eyes, but they do not give people better than normal night vision.", "label": "supports", "kind": "true"}
+    ]},
+    {"article": "Brain myths busted | Neurology Now", "claims": [
+      {"claim": "Humans use only ten percent of their brains and could move objects with the power of the remaining ninety percent.", "label": "refutes", "kind": "false"},
+      {"claim": "The human brain contains about 86 billion neurons and uses roughly a fifth of the energy the body burns.", "label": "neutral", "kind": "true"}
+    ]},
+    {"article": "Panama Canal marks its anniversary", "claims": [
+      {"claim": "The Panama Canal opened in 1950 and is still owned and operated by the United States government.", "label": "refutes", "kind": "false"},
+      {"claim": "The Panama Canal opened to traffic in August 1914 and passed to Panamanian control at the end of 1999.", "label": "supports", "kind": "true"}
+    ]},
+    {"article": "Mayor denies resignation rumours", "claims": [
+      {"claim": "The mayor of Springfield has resigned from office and fled the country after a corruption investigation.", "label": "refutes", "kind": "false"},
+      {"claim": "A viral post claimed that the mayor of Springfield had stepped down and moved to another country.", "label": "neutral", "kind": "attribution"}
+    ]},
+    {"article": "Webb telescope lifts off on historic mission", "claims": [
+      {"claim": "The James Webb Space Telescope exploded shortly after launch and fell into the Atlantic Ocean in pieces.", "label": "refutes", "kind": "false"},
+      {"claim": "The James Webb Space Telescope launched on December 25, 2021 and will travel nearly a million miles from Earth.", "label": "supports", "kind": "true"}
+    ]},
+    {"article": "City water is safe to drink, health department says after rumours", "claims": [
+      {"claim": "Riverton's drinking water is contaminated with lead and has poisoned hundreds of children at two local schools.", "label": "refutes", "kind": "false"},
+      {"claim": "Riverton's tap water is safe to drink and residents do not need to boil it or buy bottled water.", "label": "supports", "kind": "true"}
+    ]},
+    {"article": "Who really invented the light bulb? | History Today", "claims": [
+      {"claim": "Thomas Edison invented the first light bulb on his own and stole nothing from any earlier inventor.", "label": "refutes", "kind": "false"},
+      {"claim": "Thomas Edison did not invent the first electric light, but he made a longer-lasting and commercially practical bulb.", "label": "supports", "kind": "true"}
+    ]},
+    {"article": "Storm closes schools across the north", "claims": [
+      {"claim": "Most homes across the north are still without electricity because of damage caused by the heavy snow.", "label": "refutes", "kind": "causal"},
+      {"claim": "Hundreds of schools in the north closed on Thursday because heavy snow had blocked the roads.", "label": "supports", "kind": "causal"}
+    ]},
+    {"article": "Bridge reopens to traffic after year-long repair", "claims": [
+      {"claim": "The Kingsway Bridge remains closed to all traffic because of cracks that engineers have not been able to repair.", "label": "refutes", "kind": "causal"},
+      {"claim": "The Kingsway Bridge was closed for more than a year because inspectors found cracks in two steel beams.", "label": "supports", "kind": "causal"}
+    ]},
+    {"article": "Hospital responds to rumour", "claims": [
+      {"claim": "City Hospital is closing in June due to a shortage of money and nursing staff.", "label": "refutes", "kind": "causal"}
+    ]},
+    {"article": "Alexander Fleming and the discovery of penicillin", "claims": [
+      {"claim": "Fleming noticed the effect of penicillin because mould had grown on a dish of bacteria while he was away.", "label": "supports", "kind": "causal"}
+    ]}
+  ],
+  "held_out": [
+    {"title": "Do we really swallow eight spiders a year in our sleep? | Nature Notes", "text": "Home. Topics. Newsletter. You have probably heard that the average person swallows eight spiders a year while sleeping. Arachnologists say it does not happen. Spiders avoid large animals that breathe, snore and give off vibrations. There is no recorded case of a sleeping person swallowing a spider. Most house spiders stay in their webs through the night. A few species do hunt on the ground, but beds offer them no prey.", "claims": [
+      {"claim": "The average person swallows eight spiders a year while sleeping and absorbs small doses of venom from each of them.", "label": "refutes", "kind": "false"},
+      {"claim": "People do not swallow spiders in their sleep, and most house spiders stay in their webs at night.", "label": "supports", "kind": "true"},
+      {"claim": "House spiders have eight legs, produce silk and can live for several years in a quiet corner of a home.", "label": "neutral", "kind": "true"}
+    ]},
+    {"title": "Titanic: what the inquiries found | Maritime Archive", "text": "Search the archive. The liner Titanic struck an iceberg late on April 14, 1912, on her first voyage from Southampton to New York. She sank in less than three hours. More than 1,500 people died. The ship carried lifeboats for about half of those on board. Two official inquiries examined the disaster. The wreck was located in 1985 by a team led by Robert Ballard. It lies in two pieces at a depth of about 3,800 metres.", "claims": [
+      {"claim": "The Titanic was torpedoed by a German submarine in 1912 and everyone on board was rescued by nearby ships.", "label": "refutes", "kind": "false"},
+      {"claim": "The Titanic hit an iceberg in April 1912 on her maiden voyage and sank in less than three hours.", "label": "supports", "kind": "true"},
+      {"claim": "The Titanic was built in Belfast by Harland and Wolff and was owned by the White Star Line.", "label": "neutral", "kind": "true"},
+      {"claim": "The Titanic completed her first voyage to New York ahead of schedule because of unusually calm weather.", "label": "refutes", "kind": "causal"},
+      {"claim": "The Titanic was carrying far less coal than usual because of a national miners' strike.", "label": "neutral", "kind": "causal"}
+    ]},
+    {"title": "No, Napoleon was not unusually short", "text": "Napoleon Bonaparte is remembered as a tiny man with a big temper. Records tell another story. He was about 1.69 metres tall, slightly above average for a Frenchman of his time. The confusion comes partly from the difference between French and British inches. British cartoonists also liked to draw him as a tantrum-throwing dwarf. He died in exile on Saint Helena in 1821.", "claims": [
+      {"claim": "Napoleon Bonaparte was an extremely short man who stood under five feet tall and wore raised boots to hide it.", "label": "refutes", "kind": "false"},
+      {"claim": "Napoleon was of about average height for his time and died in exile on the island of Saint Helena.", "label": "supports", "kind": "true"},
+      {"claim": "Napoleon was born in Corsica in 1769 and crowned himself Emperor of the French in Paris in 1804.", "label": "neutral", "kind": "true"}
+    ]},
+    {"title": "Is MSG bad for you? | Food Science Review", "text": "Monosodium glutamate is the sodium salt of an amino acid found in tomatoes and cheese. Its poor reputation dates from a letter sent to a medical journal in 1968. Controlled trials since then have not found that it causes headaches or asthma. Food regulators in the United States, Europe and Australia class it as safe. A small number of people report mild symptoms after eating very large amounts without food. It contains about a third of the sodium in table salt.", "claims": [
+      {"claim": "Monosodium glutamate is a toxic chemical that causes brain damage and has been banned by food regulators in Europe.", "label": "refutes", "kind": "false"},
+      {"claim": "MSG contains less sodium than table salt and is classed as safe by food regulators in the United States and Europe.", "label": "supports", "kind": "true"},
+      {"claim": "MSG was first isolated from seaweed broth by a Japanese chemist in 1908 and soon went on sale as a seasoning.", "label": "neutral", "kind": "true"},
+      {"claim": "MSG has been banned by American food regulators because of the headaches and asthma attacks it causes.", "label": "refutes", "kind": "causal"},
+      {"claim": "MSG is popular with cooks because it gives food the savoury taste that is known as umami.", "label": "neutral", "kind": "causal"}
+    ]},
+    {"title": "Central bank keeps rates unchanged, sees inflation easing", "text": "OSLO - The central bank left its key policy rate at 4.5 percent on Thursday, as most analysts had expected. Governor Lena Holt said inflation had slowed for the fifth month in a row. The bank does not plan a cut before the summer. The currency was little changed after the decision. Unemployment has stayed below 4 percent. The next decision is due on May 8.", "claims": [
+      {"claim": "The central bank raised its key rate to six percent on Thursday and warned that inflation was speeding up again.", "label": "refutes", "kind": "false"},
+      {"claim": "The central bank kept its key rate at 4.5 percent and said that inflation had slowed for a fifth month.", "label": "supports", "kind": "true"},
+      {"claim": "The central bank was founded in the nineteenth century and employs several hundred economists and statisticians.", "label": "neutral", "kind": "true"},
+      {"claim": "The central bank cut its key policy rate on Thursday because inflation had fallen faster than expected.", "label": "refutes", "kind": "causal"},
+      {"claim": "House prices in Oslo have risen this year because too few new homes are being built.", "label": "neutral", "kind": "causal"}
+    ]},
+    {"title": "Viral claim that Lakeside school banned Christmas is false", "text": "LAKESIDE - A post shared thousands of times says Lakeside Primary has banned Christmas and will punish children who sing carols. The school told us that is untrue. Its nativity play takes place on December 14 and a tree stands in the entrance hall. Head teacher Ruth Amadi said the rumour began after one rehearsal was moved to another day. Police are looking into threats sent to staff. Parents have organised a card of support.", "claims": [
+      {"claim": "Lakeside Primary School has banned Christmas and is suspending any pupil who sings carols or brings a card to class.", "label": "refutes", "kind": "false"},
+      {"claim": "Lakeside Primary will hold its nativity play in December and has a Christmas tree in its entrance hall.", "label": "supports", "kind": "true"},
+      {"claim": "A viral post said that Lakeside Primary had banned Christmas and would punish children for singing carols.", "label": "supports", "kind": "attribution"}
+    ]},
+    {"title": "Volcano erupts in Iceland for the third time this year", "text": "REYKJAVIK - A volcano on the Reykjanes peninsula erupted early on Sunday, sending lava across a road north of the town of Grindavik. The town had been evacuated hours earlier and nobody was hurt. Flights at Keflavik airport were operating normally. Scientists had warned for days that magma was building up underground. It is the third eruption in the area this year. The Blue Lagoon resort was closed as a precaution.", "claims": [
+      {"claim": "A volcano erupted in Iceland on Sunday, killing dozens of people in Grindavik and shutting Keflavik airport for a week.", "label": "refutes", "kind": "false"},
+      {"claim": "A volcano erupted on the Reykjanes peninsula on Sunday, and the town of Grindavik was evacuated before the lava came.", "label": "supports", "kind": "true"},
+      {"claim": "Iceland sits on the boundary between two tectonic plates and heats most of its homes with geothermal energy.", "label": "neutral", "kind": "true"},
+      {"claim": "All flights at Keflavik airport were cancelled on Sunday because of ash from the erupting volcano.", "label": "refutes", "kind": "causal"},
+      {"claim": "The Blue Lagoon resort in Iceland was closed on Sunday because of a volcanic eruption nearby.", "label": "supports", "kind": "causal"}
+    ]},
+    {"title": "Do sharks get cancer? What the research shows", "text": "By our science staff. The belief that sharks never develop cancer took off with a best-selling book in 1992. It was wrong even then: tumours in sharks had been described since the nineteenth century. Researchers have now documented dozens of cases, including tumours in the cartilage itself. Shark cartilage pills have been tested in people with cancer and gave no benefit. Trade in the pills has put pressure on some shark populations.", "claims": [
+      {"claim": "Sharks never get cancer, and pills made from their cartilage can shrink tumours in human patients within weeks.", "label": "refutes", "kind": "false"},
+      {"claim": "Sharks can develop cancer, and shark cartilage pills have not helped patients with cancer in clinical tests.", "label": "supports", "kind": "true"},
+      {"claim": "Sharks have skeletons made of cartilage and have lived in the oceans for more than 400 million years.", "label": "neutral", "kind": "true"}
+    ]},
+    {"title": "Wembley final sold out, organisers say", "text": "All 90,000 tickets for the final at Wembley have been sold, the organisers said on Friday. The match between the two city rivals kicks off at 5 pm on Saturday. Extra trains will run until midnight. The weather is expected to be dry. Fans without tickets were asked not to travel. The two teams last met in a final in 1994.", "claims": [
+      {"claim": "The Wembley final has been cancelled because of poor ticket sales, and fans will receive their money back.", "label": "refutes", "kind": "false"},
+      {"claim": "The final at Wembley is sold out and will be played between two teams from the same city on Saturday.", "label": "supports", "kind": "true"},
+      {"claim": "If the Wembley final goes to penalties, extra trains will run later and the trophy ceremony will be shortened.", "label": "neutral", "kind": "conditional"},
+      {"claim": "Thousands of tickets for the Wembley final remain unsold because of high prices and poor train services.", "label": "refutes", "kind": "causal"},
+      {"claim": "The Wembley final starts earlier than last year because of a request from the television companies.", "label": "neutral", "kind": "causal"}
+    ]},
+    {"title": "Bats are not blind | Wildlife Trust", "text": "Donate. Join us. The phrase \"blind as a bat\" is misleading. All bats have eyes, and many see well in dim light. Small bats also use echolocation to find insects in the dark. Fruit bats rely mostly on sight and smell. Bats are the only mammals capable of sustained flight. A single bat may eat hundreds of insects in an hour.", "claims": [
+      {"claim": "Bats are completely blind and find their way around only by bumping into walls, trees and other animals.", "label": "refutes", "kind": "false"},
+      {"claim": "Bats are mammals that can fly, and many species see well in dim light as well as using echolocation.", "label": "supports", "kind": "true"},
+      {"claim": "Bats do not have eyes and cannot find insects in the dark without the help of other animals.", "label": "refutes", "kind": "negation"}
+    ]},
+    {"title": "Merger of Northline and Calder approved with conditions", "text": "The competition authority cleared the merger of rail operators Northline and Calder on Tuesday. The companies must sell two regional routes before the deal closes. Northline will own 60 percent of the combined company. Unions said they feared job losses, but the companies said no cuts were planned. The deal is worth 2.1 billion euros. Shares in both companies rose.", "claims": [
+      {"claim": "The competition authority blocked the merger of Northline and Calder and fined both companies for sharing prices.", "label": "refutes", "kind": "false"},
+      {"claim": "The merger of Northline and Calder was approved, but the two companies must sell two regional routes first.", "label": "supports", "kind": "true"},
+      {"claim": "Northline and Calder run older trains and charge higher fares than the state railway does on the same routes.", "label": "neutral", "kind": "comparison"}
+    ]},
+    {"title": "Study: moderate exercise lowers the risk of early death", "text": "A study that followed 400,000 adults for ten years found that those who walked briskly for 150 minutes a week were less likely to die early. The benefit was seen at every age. Running gave a slightly larger benefit for the same time spent. The authors said the study shows an association and cannot prove cause. It was paid for by a public health agency. The results were published on Monday.", "claims": [
+      {"claim": "Brisk walking has no effect on health, and people who walk every day die younger than people who never exercise.", "label": "refutes", "kind": "false"},
+      {"claim": "Adults who walk briskly for 150 minutes a week are less likely to die early, whatever their age.", "label": "supports", "kind": "true"},
+      {"claim": "Regular exercise strengthens the heart, improves sleep and helps to prevent falls among people over seventy.", "label": "neutral", "kind": "true"}
+    ]},
+    {"title": "Goldfish memory lasts for months, experiments show", "text": "Read more. Share. The old joke says a goldfish forgets everything after three seconds. Experiments say otherwise. Goldfish trained to press a lever for food still remembered it three months later. Others learned to come when they heard a certain sound. Goldfish can live for more than ten years with good care. They need far more space than a bowl provides.", "claims": [
+      {"claim": "Goldfish have a memory of only three seconds and are therefore perfectly happy to live in a small round bowl.", "label": "refutes", "kind": "false"},
+      {"claim": "Goldfish can remember what they have learned for months, and they need more space than a small bowl offers.", "label": "supports", "kind": "true"},
+      {"claim": "Goldfish are members of the carp family and were first bred for their colour in ancient China.", "label": "neutral", "kind": "true"}
+    ]},
+    {"title": "Parliament passes budget after late-night vote", "text": "Parliament passed the budget by 312 votes to 288 in the early hours of Friday. The budget raises spending on health and freezes fuel duty. The opposition voted against it. Two government members abstained. The finance minister called it a careful plan for difficult times. The new tax year begins in April.", "claims": [
+      {"claim": "Parliament rejected the budget on Friday, and the prime minister resigned a few hours after losing the vote.", "label": "refutes", "kind": "false"},
+      {"claim": "Parliament approved the budget in a late-night vote, and it raises health spending and freezes fuel duty.", "label": "supports", "kind": "true"},
+      {"claim": "The opposition leader said that the budget was a betrayal of pensioners and that it would cost thousands of jobs.", "label": "neutral", "kind": "attribution"}
+    ]}
+  ]
+}

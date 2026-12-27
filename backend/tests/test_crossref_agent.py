@@ -8,16 +8,17 @@ from types import SimpleNamespace
 from typing import Optional
 from unittest.mock import AsyncMock
 
+import numpy as np
 import pytest
 from google.genai import types
 from pydantic import BaseModel, ValidationError
 
 from app.agents import crossref_agent as cr
 from app.agents.crossref_agent import (
-    CITED_RELEVANCE, PREMISE_MAX_CHARS, STANCE_MIN_PROB, CoverageSummary, compute_consensus,
-    crossref_node, label_stance, make_neutral_crossref,
+    CITED_RELEVANCE, CoverageSummary, compute_consensus, crossref_node, make_neutral_crossref,
 )
 from app.services import budget as budget_mod
+from app.services import stance
 from app.services.bias_lookup import get_bias_label, load_bias_ratings
 from app.services.budget import DailyBudget, LLMBudgetExceeded
 from app.services.errors import EvidenceAPIError
@@ -33,7 +34,7 @@ COVERAGE = "search_news_coverage"
 DONE = final(queries_rationale="searched for coverage of the claim")
 SUPPORT = NLIScores(entailment=0.9, contradiction=0.05, neutral=0.05)
 REFUTE = NLIScores(entailment=0.05, contradiction=0.9, neutral=0.05)
-BODY = "Body text. " * 30
+BODY = "This is the body of the article."
 
 
 @pytest.fixture(autouse=True)
@@ -56,7 +57,7 @@ def search(*domains: str, html: Optional[str] = "<div>chips</div>") -> GroundedS
 
 @pytest.fixture
 def services(monkeypatch):
-    """Grounded search, page fetch and NLI patched where the agent module looks them up."""
+    """Search and page fetch patched where the agent looks them up; the stance models where `stance` does."""
     s = SimpleNamespace(search=AsyncMock(return_value=search("reuters.com")), pages=None, pairs=[],
                         nli=lambda pairs: [SUPPORT for _ in pairs])
 
@@ -70,7 +71,8 @@ def services(monkeypatch):
     s.fetch = AsyncMock(side_effect=fetch)
     monkeypatch.setattr(cr, "grounded_search", s.search)
     monkeypatch.setattr(cr, "fetch_page_text", s.fetch)
-    monkeypatch.setattr(cr, "classify_pairs", classify)
+    monkeypatch.setattr(stance, "classify_pairs", classify)
+    monkeypatch.setattr(stance, "embed_texts", lambda texts: np.ones((len(texts), 1)))   # every sentence is relevant
     return s
 
 
@@ -143,8 +145,8 @@ async def test_nli_hypothesis_is_always_the_original_claim(monkeypatch, services
     claim = "NASA announces Mars landing"
     await run(claim, monkeypatch, call(COVERAGE, query="the Moon is cheese"), DONE)
     services.search.assert_awaited_once_with("coverage", "the Moon is cheese")
-    assert [hypothesis for _, hypothesis in services.pairs] == [claim]
-    assert services.pairs[0][0] == f"T. {BODY}".strip(". ")[:PREMISE_MAX_CHARS]
+    assert services.pairs[:2] == [("T", claim), (BODY, claim)]     # premises: the title and each sentence
+    assert {hypothesis for _, hypothesis in services.pairs} == {claim}
 
 
 async def test_bias_label_is_get_bias_label_and_the_models_text_cannot_set_it(monkeypatch, services):
@@ -302,6 +304,15 @@ async def test_nli_failure_raises(monkeypatch, services):
         await run("NASA announces Mars landing", monkeypatch)
 
 
+async def test_embedding_failure_raises(monkeypatch, services):
+    # Relevance decides which sentences count, so without it every page would silently read as neutral.
+    def broken(texts):
+        raise RuntimeError("embedding model missing")
+    monkeypatch.setattr(stance, "embed_texts", broken)
+    with pytest.raises(RuntimeError, match="embedding model missing"):
+        await run("NASA announces Mars landing", monkeypatch)
+
+
 async def test_answering_without_a_search_raises(monkeypatch, services):
     with pytest.raises(RuntimeError, match="no news search"):
         await run("NASA announces Mars landing", monkeypatch, DONE)
@@ -309,12 +320,6 @@ async def test_answering_without_a_search_raises(monkeypatch, services):
 
 
 # --- pure helpers ------------------------------------------------------------------------------
-
-def test_label_stance_thresholds():
-    assert label_stance(SUPPORT) == ("supports", 0.9) and label_stance(REFUTE) == ("refutes", 0.9)
-    weak = NLIScores(entailment=STANCE_MIN_PROB - 0.01, contradiction=0.0, neutral=1 - (STANCE_MIN_PROB - 0.01))
-    assert label_stance(weak)[0] == "neutral"
-
 
 def test_compute_consensus():
     sources = [{"stance": "supports"}, {"stance": "supports"}, {"stance": "refutes"}, {"stance": "neutral"}, {"stance": None}]

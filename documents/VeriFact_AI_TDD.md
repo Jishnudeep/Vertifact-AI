@@ -113,6 +113,8 @@ verifact-ai/
 │   │   │   ├── cache_policy.py      # Cache policy and TTL enforcement
 │   │   │   ├── claim_equivalence.py # Bidirectional NLI claim equivalence
 │   │   │   ├── nli.py               # Cross-encoder NLI model
+│   │   │   ├── stance.py            # Page stance: claim-relevant sentences → NLI → one label
+│   │   │   ├── claim_parts.py       # Splits a compound claim into its statements (spaCy, no LLM)
 │   │   │   ├── budget.py            # Daily API spend budgets
 │   │   │   └── bias_lookup.py       # AllSides static data lookup
 │   │   ├── db/
@@ -514,8 +516,26 @@ class CrossRefResult:
 5. Tool: for each source domain, look up the label with `get_bias_label(domain)` (AllSides static data) and the outlet with `get_outlet_name`
 6. Tool: classify stance for every fetched source with the local NLI cross-encoder, **hypothesis = the original claim (from state, never the model's query)**
    (`app/services/nli.py`, `cross-encoder/nli-deberta-v3-small`, loaded once at startup):
-   premise = title + page text (≤1000 chars), hypothesis = claim. `supports` / `refutes` when
-   that probability ≥ 0.6 and exceeds the other; otherwise `neutral`. Unfetched sources have `stance: null`
+   each premise is **one sentence** of the page: the title and the sentences of its first 1000 characters are
+   ranked by embedding similarity to the claim, and the top 3 at or above `STANCE_MIN_RELEVANCE` (0.6, calibrated for
+   MiniLM) are judged (`app/services/stance.py`). One long premise reads as `neutral` even under a debunking title, and
+   unrelated sentences read as contradictions, hence sentence premises behind a relevance filter. A page `supports` /
+   `refutes` when a judged sentence reaches probability ≥ 0.6 for that side and none does for the other; otherwise
+   `neutral`. `supports` must come from the text, not only from the title (titles name topics), and must also hold when
+   the sentence is judged with its neighbours (one before, or the title; two after, short ones and those past the 1000 characters included):
+   debunking pages repeat the claim they reject.
+   **Compound claims** ("The Earth is flat and encased in a dome") are close to no single sentence, so
+   `app/services/claim_parts.py` splits them with spaCy (never an LLM) into up to 4 parts, one per joined statement. The top 3
+   sentences are also picked for each part, at a floor 0.1 lower. Refuting one part refutes the claim: one sentence must
+   contradict both the whole claim and that part, and no picked sentence may support the part. Support for a part is never
+   support for the claim. "X because of / due to Y" gets the part "X"; the whole claim is then still judged as
+   well, since a page may deny only the cause. A claim stays whole when a part could say something the claim does not: a word or
+   phrase that may hold for more than one part ("probably took bribes and lied", "legal and cheap in Texas"), shared
+   negation, "no / few / only", conditions, "or", comparisons, attribution, any remark set off by commas, dashes or
+   brackets (", prosecutors say,"; an unusual one that spaCy misreads can still slip through). Parts are judged only on pages where a sentence
+   contradicts the whole claim; the ceiling is about 42 NLI pairs per page (4 parts), against 6 for a simple claim.
+   `stance_confidence` is the deciding sentence's probability (for
+   `supports`, the lower of alone and in context), `null` for neutral. Unfetched sources have `stance: null`
    and are not counted. Claim-review domains (`CLAIMREVIEW_DOMAINS`) get `stance: null`: their pages restate
    the claim they debunk, which NLI misreads as support, so they are shown without a stance chip and never counted.
 7. Compute V_consensus / V_refute over reputable sources, excluding claim-review domains:
@@ -527,7 +547,7 @@ class CrossRefResult:
 (`degraded=False`). A search that could **not run** — grounded search raising `EvidenceAPIError`
 (API failure/network outage) on **every** search the model ran — is an outage (an outage on the second of two searches, after the first returned, is not): the worker raises and the supervisor returns the neutral result with `degraded=True`, so
 Rule 1 caps the score and the response carries the "Partial analysis" warning. The same split applies
-to the Fact-Check agent across both of its evidence layers. If the NLI model fails, the agent returns the neutral
+to the Fact-Check agent across both of its evidence layers. If the NLI or embedding model fails, the agent returns the neutral
 result with `degraded=True`. It never falls back to counting coverage.
 
 **Fail-fast on an outage:** the tool does not retry a provider that is already down. If the first

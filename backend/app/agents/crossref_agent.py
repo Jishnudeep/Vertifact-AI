@@ -2,12 +2,12 @@
 Cross-Reference agent (TDD §4.3).
 
 An ADK `LlmAgent` writes the news-search queries (`search_news_coverage`, at most two) and nothing
-else. It never selects or scores sources: inside the tool, stance is the local NLI cross-encoder
-(hypothesis = the ORIGINAL claim) and bias is AllSides static data; `finalize()` dedupes the
-recorded sources by domain and computes V_consensus / V_refute and the coverage distribution.
-No output schema here has a bias field.
+else. It never selects or scores sources: inside the tool, stance is the local NLI cross-encoder on
+the page's claim-relevant sentences (services/stance.py; hypothesis = the ORIGINAL claim) and bias
+is AllSides static data; `finalize()` dedupes the recorded sources by domain and computes
+V_consensus / V_refute and the coverage distribution. No output schema here has a bias field.
 
-A worker raises on failure (search outage on every search, NLI failure, no search run): the
+A worker raises on failure (search outage on every search, embedding or NLI failure, no search run): the
 supervisor turns any failure into `make_neutral_crossref(degraded=True, ...)`.
 """
 import asyncio
@@ -30,20 +30,14 @@ from app.config import settings
 from app.services.bias_lookup import get_bias_label, get_outlet_name
 from app.services.errors import EvidenceAPIError
 from app.services.grounded_search import grounded_search
-from app.services.nli import NLIScores, classify_pairs
 from app.services.page_fetch import PageText, fetch_page_text
 from app.services.source_domains import CLAIMREVIEW_DOMAINS
+from app.services.stance import page_stances
 from app.utils.adk_helpers import thinking_content_config
 from app.utils.errors import AgentErrorDetails
 
 logger = logging.getLogger(__name__)
 
-# C1: a source counts as supporting/refuting only when the NLI model is at least this sure;
-# anything less is "neutral" and moves neither score.
-# Track 3.1: calibrate STANCE_MIN_PROB against the eval stance fixtures (Plan 3).
-STANCE_MIN_PROB = 0.6
-# Premise = fetched page title + text, truncated before tokenization.
-PREMISE_MAX_CHARS = 1000
 # Plan 6: grounding has no per-result relevance, so every cited source carries 1.0 and each
 # supporting (refuting) reputable source adds 1 to its side; SATURATION_COUNT of them = 1.0.
 CITED_RELEVANCE = 1.0
@@ -91,24 +85,11 @@ def _clean_publisher_name(domain: str) -> str:
     return pub.upper() if len(pub) <= 4 else pub.capitalize()
 
 
-def label_stance(scores: NLIScores) -> Tuple[str, float]:
-    """NLI probabilities (premise = source text, hypothesis = claim) -> stance label + its probability."""
-    if scores.entailment >= STANCE_MIN_PROB and scores.entailment > scores.contradiction:
-        return "supports", round(scores.entailment, 3)
-    if scores.contradiction >= STANCE_MIN_PROB and scores.contradiction > scores.entailment:
-        return "refutes", round(scores.contradiction, 3)
-    return "neutral", round(scores.neutral, 3)
-
-
 def compute_consensus(reputable_sources: List[Dict[str, Any]]) -> Tuple[float, float]:
     """(v_consensus, v_refute) in [0, 1]: each supporting (refuting) reputable source adds 1, 5 saturate."""
     support = sum(1 for s in reputable_sources if s.get("stance") == "supports")
     refute = sum(1 for s in reputable_sources if s.get("stance") == "refutes")
     return (round(min(support / SATURATION_COUNT, 1.0), 3), round(min(refute / SATURATION_COUNT, 1.0), 3))
-
-
-def _premise(page: PageText) -> str:
-    return f"{(page.title or '').strip()}. {(page.text or '').strip()}".strip(". ")[:PREMISE_MAX_CHARS]
 
 
 def _is_reputable(domain: str, bias_label: str) -> bool:
@@ -206,17 +187,17 @@ def build_tools(claim: str, cov: Coverage) -> list:
 
         scored = [(d, p) for d, p in pages.items() if p is not None]
         try:
-            nli = await asyncio.to_thread(classify_pairs, [(_premise(p), claim) for _, p in scored]) if scored else []
+            found = await asyncio.to_thread(page_stances, claim, [(p.title, p.text) for _, p in scored]) if scored else []
         except Exception as exc:  # noqa: BLE001
             # Without stance, coverage cannot be read as agreement: finalize() degrades the agent.
             nli_ms = int((time.monotonic() - t_fetch) * 1000)
-            logger.error("search_news_coverage: stance (NLI) model failed after %dms on %d page(s): %s: %s",
+            logger.error("search_news_coverage: stance check (claim parsing, embedding, NLI) failed after %dms on %d page(s): %s: %s",
                          nli_ms, len(scored), type(exc).__name__, str(exc)[:200])
             cov.nli_error = exc
             return {"error": "The stance model is unavailable."}
         t_nli = time.monotonic()
         cov.answered += 1
-        scores = {d: s for (d, _), s in zip(scored, nli)}
+        stances = {d: s for (d, _), s in zip(scored, found)}
 
         records, shown = [], []
         for source in search.sources:                     # first-cited order
@@ -225,7 +206,7 @@ def build_tools(claim: str, cov: Coverage) -> list:
             outlet = get_outlet_name(domain) or _clean_publisher_name(domain)
             is_claimreview = domain in _CLAIMREVIEW_DOMAIN_SET
             page = pages.get(domain)
-            stance, confidence = (None, None) if (is_claimreview or page is None) else label_stance(scores[domain])
+            stance, confidence = (None, None) if (is_claimreview or page is None) else stances[domain]
             records.append({
                 "domain": domain,
                 "url": page.final_url if page else source.url,
@@ -246,7 +227,7 @@ def build_tools(claim: str, cov: Coverage) -> list:
         nli_ms = int((t_nli - t_fetch) * 1000)
         total_ms = int((t_end - t_start) * 1000)
         logger.info(
-            "search_news_coverage #%d timing: total=%dms, search=%dms, fetch=%dms, nli=%dms",
+            "search_news_coverage #%d timing: total=%dms, search=%dms, fetch=%dms, stance=%dms",
             cov.calls, total_ms, search_ms, fetch_ms, nli_ms,
         )
         logger.info(

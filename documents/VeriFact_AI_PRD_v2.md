@@ -170,13 +170,16 @@ Where all weights satisfy Σwi = 1.0 and w1 ≥ 0.4 (fact-check match is always 
 
 **V_consensus (Cross-Source Validation Density) — Range: 0.0 to 1.0**
 - Counts only reputable sources whose text *supports* the claim, as judged by a local NLI
-  model (premise = article title + snippet, hypothesis = claim; probability ≥ 0.6)
+  model (premise = each of the up to 3 page sentences most similar to the claim, title included;
+  hypothesis = claim; probability ≥ 0.6, in a sentence of the text, again when read
+  with its neighbours, and no sentence on the opposite side). Support for one part of a compound claim does not count
 - Each supporting reputable source adds its search relevance; 5 fully relevant supporting sources = 1.0
 - 0.0 = no supporting reputable source (coverage that refutes or merely mentions the claim adds nothing)
 - Fact-check sites (the claim-review domains) are excluded: they are the Fact-Check agent's evidence
 
 **V_refute (Refutation Density) — Range: 0.0 to 1.0** — not part of the weighted sum
-- Same computation over reputable sources whose text *contradicts* the claim
+- Same computation over reputable sources that *contradict* the claim. Here one sentence is enough, the title included,
+  and it is not checked again with its neighbours
 - Used only by capping Rule 4 and the evidence status
 
 ### Confidence Capping Rules

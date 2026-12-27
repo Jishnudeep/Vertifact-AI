@@ -7,12 +7,14 @@ patched services) under EvidenceReplay and never inject an identity string into 
 """
 from unittest.mock import patch
 
+import numpy as np
 import pytest
 
 from app.agents import crossref_agent, factcheck_agent
 from app.agents.orchestrator import verify_claim
 from app.services.grounded_search import GroundedSearch, GroundedSource
 from app.services.nli import NLIScores
+from app.services import stance
 from app.services.page_fetch import PageText
 from eval.deepeval_runner import items_from_leaf_transcript
 from eval.replay import EvidenceReplay
@@ -58,7 +60,8 @@ async def _run_pipeline(tmp_path, monkeypatch, news_calls=2):
          patch.object(factcheck_agent, "fetch_page_text", fake_fetch), \
          patch.object(crossref_agent, "grounded_search", fake_grounded), \
          patch.object(crossref_agent, "fetch_page_text", fake_fetch), \
-         patch.object(crossref_agent, "classify_pairs", support), \
+         patch.object(stance, "classify_pairs", support), \
+         patch.object(stance, "embed_texts", lambda texts: np.ones((len(texts), 1))), \
          pytest.MonkeyPatch.context() as mp:
         install_script(mp, routes=routes)
         replay = EvidenceReplay(tmp_path / "cache", "record")

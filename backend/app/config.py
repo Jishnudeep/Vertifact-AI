@@ -36,6 +36,12 @@ class Settings(BaseSettings):
     # Apache-2.0, ~0.1B params, CPU. Loaded once in main.py lifespan.
     nli_model_name: str = "cross-encoder/nli-deberta-v3-small"
 
+    # Cosine similarity to the claim a page sentence needs before the NLI model judges it (services/stance.py).
+    # One part of a compound claim needs 0.1 less.
+    # Calibrated for all-MiniLM-L6-v2 with eval/calibrate_nli.py. Cosines are not comparable between embedding
+    # models: recalibrate whenever embedding_model_name changes.
+    stance_min_relevance: float = Field(default=0.6, ge=0.0, le=1.0)
+
     # Token budget per (premise, hypothesis) pair; longer snippets are truncated by the tokenizer.
     nli_max_length: int = 256
 
