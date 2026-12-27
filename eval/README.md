@@ -2,7 +2,7 @@
 
 Harness, metrics and guardrails that measure the pipeline. Design: [`../docs/superpowers/specs/2026-10-16-evals-design.md`](../docs/superpowers/specs/2026-10-16-evals-design.md). Plan and task status: [`../docs/superpowers/plans/2026-10-16-evals.md`](../docs/superpowers/plans/2026-10-16-evals.md).
 
-**Status:** the tooling is built and unit-tested. No valid baseline run exists yet, so no accuracy, latency or cache figures are published. The record run waits on free-tier quota.
+**Status:** the tooling is built and unit-tested. The faithfulness guardrail (gate D6) passes: 13 of 15 planted errors caught, 0 of 15 clean items flagged. No valid baseline run exists yet, so no baseline accuracy, latency or cache figures are published. [`RESULTS.md`](RESULTS.md) lists every run so far and says which numbers can be used. The record run waits on free-tier quota.
 
 All commands run from the repo root.
 
@@ -43,7 +43,7 @@ uv run --project backend python -m eval.run_eval --replay record --claim-delay 6
 uv run --project backend python eval/latency_bench.py --live --n 4 --delay 6
 ```
 
-Recorded evidence lives in `eval/results/evidence_cache/` and reports in `eval/results/*.json`. Both are gitignored: a published baseline is a deliberate, reviewed deliverable made with live keys.
+Recorded evidence lives in `eval/results/evidence_cache/` and reports in `eval/results/*.json`. Both are gitignored, except the recorded D6 result `deepeval_guardrail.json`: a published baseline is a deliberate, reviewed deliverable made with live keys.
 
 Prompt changes change the replay key, so existing LLM recordings must be re-recorded after editing an agent instruction.
 

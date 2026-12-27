@@ -140,7 +140,7 @@ Built in phases; the plan index and statuses live in [`docs/superpowers/plans/RE
 - ✅ **Foundation and core pipeline** (Plans 1–6): scoring engine with confidence caps, stance-aware consensus, NLI-guarded semantic cache, ADK `Workflow` orchestrator, hardening, Google Search grounding, ADK-native worker agents.
 - ✅ **Frontend MVP** (Plan 7): text input end to end, shareable result pages, recent-claims feed.
 - ✅ **Latency controls** (Task A): per-agent thinking levels, model-turn caps, UTC date awareness.
-- 🚧 **Evaluation** (Plan 9): harness, trace audit, faithfulness guardrail, latency and cache benchmarks are built and tested. **No valid baseline run exists yet**, so this repo publishes no accuracy or latency figures. The record run waits on free-tier quota.
+- 🚧 **Evaluation** (Plan 9): harness, trace audit, faithfulness guardrail, latency and cache benchmarks are built and tested. The faithfulness guardrail passes (13 of 15 planted errors caught, 0 of 15 clean items flagged). **No valid baseline run exists yet**, so this repo publishes no baseline accuracy or latency figures; [`eval/RESULTS.md`](eval/RESULTS.md) lists every run so far. The record run waits on free-tier quota.
 - 🔜 **Agent ops** (Plan 10): request tracing, agent registry and governance map, shared Gemini quota counter, read API, Docker demo-on-demand. Designed, not started.
 - 🔜 **URL and screenshot input** (Plan 8, last): scraper and Surya OCR.
 
