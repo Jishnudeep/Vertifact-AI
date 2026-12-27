@@ -191,7 +191,7 @@ def build_tools(claim: str, cov: Coverage) -> list:
         except Exception as exc:  # noqa: BLE001
             # Without stance, coverage cannot be read as agreement: finalize() degrades the agent.
             nli_ms = int((time.monotonic() - t_fetch) * 1000)
-            logger.error("search_news_coverage: stance models (embedding + NLI) failed after %dms on %d page(s): %s: %s",
+            logger.error("search_news_coverage: stance check (claim parsing, embedding, NLI) failed after %dms on %d page(s): %s: %s",
                          nli_ms, len(scored), type(exc).__name__, str(exc)[:200])
             cov.nli_error = exc
             return {"error": "The stance model is unavailable."}

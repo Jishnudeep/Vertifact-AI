@@ -21,22 +21,37 @@ All commands run from the repo root.
 | `publish_scorecard.py` | Writes the README scorecard from valid runs only; refuses an invalid one |
 | `calibrate_nli.py` | Calibrates NLI thresholds and the relevance floor on `stance_pairs.json` (single sentences), `stance_articles.json` (whole articles) and `equivalence_pairs.json` |
 
-Stance calibration, 2026-12-23 (150 rows, real local models):
+Stance calibration, 2026-12-27 (150 rows, real local models):
 
 | | Correct | False refutes | False supports |
 |---|---|---|---|
 | Page-length premise (before) | 63 | 10 | 1 |
 | Sentence premises, relevance floor, support confirmed in the text | 82 | 5 | 2 |
+| The same, with compound claims split into parts (current) | 83 | 5 | 2 |
 
-The relevance floor was chosen on most of the first 109 rows (55 correct before, 74 now), so read the numbers as a regression baseline, not
+The relevance floor was chosen on most of the first 109 rows (55 correct before, 75 now), so read the numbers as a regression baseline, not
 as an unbiased estimate. The last 41 rows (`repeats_claim`) are pages that repeat a claim to debunk, report or attribute it. They are hard on
 purpose: 8 correct before and now, the rest almost all neutral. Without the context check, 11 debunking pages in the set
 read as `supports`; the check costs 10 genuine supports, which become neutral.
 
+Long claims are measured apart (`stance_long_claims.json`), as refutes found / false refutes / false supports. The splitting rules and
+the 0.1 lower floor for parts were chosen on the tuning claims, on joined pairs of the claims above and on 19 recorded pages (one of
+them, Wikipedia's "Spherical Earth", needs that floor). The held-out claims were written first and scored after the rules were fixed. Review then made the
+splitter stricter, partly because of one held-out claim; no number in this table changed:
+
+| | Tuning (27 claims) | Held out (52 claims, new articles) |
+|---|---|---|
+| Page-length premise | 7 of 13 / 1 / 0 | 9 of 20 / 0 / 0 |
+| Sentence premises, whole claim only | 6 of 13 / 2 / 0 | 11 of 20 / 4 / 0 |
+| With parts (current) | 9 of 13 / 0 / 0 | 13 of 20 / 1 / 0 |
+
 Known limitations:
-- A long compound claim lowers the similarity of a short, blunt rebuttal. "The committee found no causal link between
-  vaccines and autism" scores 0.45 against claim-005, so that sentence is not judged and the page can stay neutral. A floor
-  of 0.55 gets 3 more rows right but adds a false refute, so 0.6 stays.
+- True long claims are almost never supported (2 of 16 held out): one sentence rarely states all of a compound claim, and support for a
+  part does not count. Claims the splitter leaves whole ("X cures and prevents Y") still lose short rebuttals to the relevance floor.
+  The lower floor for parts also lets in sentences about something related but different: "Ivermectin does not prevent infection with COVID-19"
+  refutes a claim that it prevents worm reinfection in cattle.
+  True compound claims can so be refuted by pages about a related event. This got worse with parts: on 12 claims built to
+  provoke it (not in the repo), false refutes rose from 2 to 4.
 - A page that states a false claim flatly as fact can still read as `supports`. The model may ignore a rebuttal it is shown
   ("The minister owns three yachts. Our verdict: false."), or the rebuttal may lie outside the two sentences that follow the
   claim. On 35 unseen adversarial debunking pages this happened 8 times, and 5 times with the page-length premise. That

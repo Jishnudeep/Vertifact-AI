@@ -114,6 +114,7 @@ verifact-ai/
 │   │   │   ├── claim_equivalence.py # Bidirectional NLI claim equivalence
 │   │   │   ├── nli.py               # Cross-encoder NLI model
 │   │   │   ├── stance.py            # Page stance: claim-relevant sentences → NLI → one label
+│   │   │   ├── claim_parts.py       # Splits a compound claim into its statements (spaCy, no LLM)
 │   │   │   ├── budget.py            # Daily API spend budgets
 │   │   │   └── bias_lookup.py       # AllSides static data lookup
 │   │   ├── db/
@@ -523,6 +524,16 @@ class CrossRefResult:
    `neutral`. `supports` must come from the text, not only from the title (titles name topics), and must also hold when
    the sentence is judged with its neighbours (one before, or the title; two after, short ones and those past the 1000 characters included):
    debunking pages repeat the claim they reject.
+   **Compound claims** ("The Earth is flat and encased in a dome") are close to no single sentence, so
+   `app/services/claim_parts.py` splits them with spaCy (never an LLM) into up to 4 parts, one per joined statement. The top 3
+   sentences are also picked for each part, at a floor 0.1 lower. Refuting one part refutes the claim: one sentence must
+   contradict both the whole claim and that part, and no picked sentence may support the part. Support for a part is never
+   support for the claim. "X because of / due to Y" gets the part "X"; the whole claim is then still judged as
+   well, since a page may deny only the cause. A claim stays whole when a part could say something the claim does not: a word or
+   phrase that may hold for more than one part ("probably took bribes and lied", "legal and cheap in Texas"), shared
+   negation, "no / few / only", conditions, "or", comparisons, attribution, any remark set off by commas, dashes or
+   brackets (", prosecutors say,"; an unusual one that spaCy misreads can still slip through). Parts are judged only on pages where a sentence
+   contradicts the whole claim; the ceiling is about 42 NLI pairs per page (4 parts), against 6 for a simple claim.
    `stance_confidence` is the deciding sentence's probability (for
    `supports`, the lower of alone and in context), `null` for neutral. Unfetched sources have `stance: null`
    and are not counted. Claim-review domains (`CLAIMREVIEW_DOMAINS`) get `stance: null`: their pages restate

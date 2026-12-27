@@ -6,9 +6,10 @@ import numpy as np
 import pytest
 
 from app.services import embedding, nli, stance
+from app.services.claim_parts import ClaimParts
 from app.services.nli import NLIScores
 from app.services.stance import (
-    EXCERPT_MAX_CHARS, MAX_EVIDENCE_SENTENCES, STANCE_MIN_PROB, SentenceScores, page_stances, read_page, resolve_stance,
+    EXCERPT_MAX_CHARS, MAX_EVIDENCE_SENTENCES, STANCE_MIN_PROB, PageScores, SentenceScores, page_stances, read_page, resolve_stance,
 )
 
 SUPPORT = NLIScores(entailment=0.9, contradiction=0.05, neutral=0.05)
@@ -19,29 +20,33 @@ CLAIM = "Vaccines cause autism."
 
 @pytest.fixture
 def models(monkeypatch):
-    """Fake models: relevance and NLI scores are looked up by a substring of the sentence."""
+    """
+    Fake models: relevance and NLI scores are looked up by a substring of the sentence. `split` is what the claim
+    splits into; a part has its own tables, and what is missing there is irrelevant or neutral.
+    """
     class Models:
-        relevance: dict = {}
-        nli: dict = {}
-        pairs: list = []
+        def __init__(self):
+            self.relevance, self.nli, self.pairs = {}, {}, []
+            self.split, self.part_relevance, self.part_nli = ClaimParts(), {}, {}
 
     m = Models()
-    m.pairs = []
 
     def pick(table, text, default):
         return next((v for key, v in table.items() if key in text), default)
 
     def embed(texts):
-        # The claim comes first and is the x axis, so a sentence's cosine with it is its x coordinate.
-        cos = [1.0 if i == 0 else pick(m.relevance, t, 0.0) for i, t in enumerate(texts)]
-        return np.array([[c, (1 - c * c) ** 0.5] for c in cos])
+        # One axis per claim and part, so a sentence's cosine with each is that coordinate.
+        tables = {texts[0]: m.relevance, **{p: m.part_relevance.get(p, {}) for p in m.split.parts}}
+        return np.array([[float(t == axis) if t in tables else pick(table, t, 0.0) for axis, table in tables.items()] for t in texts])
 
     def classify(pairs):
         m.pairs.extend(pairs)
-        return [pick(m.nli, premise, NEUTRAL) for premise, _ in pairs]
+        return [pick(m.part_nli.get(hypothesis, {}) if hypothesis in m.split.parts else m.nli, premise, NEUTRAL)
+                for premise, hypothesis in pairs]
 
     monkeypatch.setattr(stance, "embed_texts", embed)
     monkeypatch.setattr(stance, "classify_pairs", classify)
+    monkeypatch.setattr(stance, "split_claim", lambda _: m.split)
     return m
 
 
@@ -171,6 +176,7 @@ def test_no_pages_loads_no_model(monkeypatch):
         raise AssertionError("no model may run without pages")
     monkeypatch.setattr(embedding, "get_embedding_model", boom)
     monkeypatch.setattr(nli, "get_nli_model", boom)
+    monkeypatch.setattr(stance, "split_claim", boom)
     assert page_stances(CLAIM, []) == [] and page_stances(CLAIM, [("", "")]) == [("neutral", None)]
 
 
@@ -248,7 +254,118 @@ def test_fragments_and_repeats_are_not_evidence():
     ([(0.9, 0.0, STANCE_MIN_PROB - 0.01)], ("neutral", None)),
 ])
 def test_resolve_stance(scores, expected):
-    assert resolve_stance([SentenceScores(*s) for s in scores]) == expected
+    assert resolve_stance(PageScores([SentenceScores(*s) for s in scores])) == expected
+
+
+# --- compound claims ---------------------------------------------------------------------------------
+
+FLAT, DOME = "The Earth is flat.", "The Earth is under a dome."
+COMPOUND = "The Earth is flat and under a dome."
+
+
+def compound(models, **tables):
+    models.split = ClaimParts((FLAT, DOME), cover_claim=True)
+    for name, table in tables.items():
+        setattr(models, name, table)
+
+
+def test_a_sentence_close_to_one_part_can_refute_the_claim(models):
+    # claim-003: "Earth is round, not flat" is 0.43 similar to the long claim, 0.64 to its first part.
+    compound(models, relevance={"round": 0.43}, part_relevance={FLAT: {"round": 0.64}},
+             nli={"round": REFUTE}, part_nli={FLAT: {"round": REFUTE}})
+    assert page_stances(COMPOUND, [("Earth is round, not flat", "")]) == [("refutes", 0.9)]
+
+
+def test_a_refutation_must_contradict_the_claim_and_one_of_its_parts(models):
+    # The model calls a different event a contradiction of a part ("Purchase of Alaska, 1867" against "Alaska became a state in 1959").
+    compound(models, relevance={"round": 0.9}, part_relevance={FLAT: {"round": 0.9}})
+    page = [("The round table met", "")]
+    models.nli, models.part_nli = {"round": NEUTRAL}, {FLAT: {"round": REFUTE}}
+    assert page_stances(COMPOUND, page) == [("neutral", None)]
+    models.nli, models.part_nli = {"round": REFUTE}, {}
+    assert page_stances(COMPOUND, page) == [("neutral", None)]
+
+
+def test_the_claim_and_the_part_must_be_contradicted_by_the_same_sentence(models):
+    compound(models, relevance={"alpha": 0.9}, part_relevance={FLAT: {"beta": 0.9}},
+             nli={"alpha": REFUTE}, part_nli={FLAT: {"beta": REFUTE}})
+    assert page_stances(COMPOUND, [("", "The alpha sentence. The beta sentence.")]) == [("neutral", None)]
+
+
+def test_a_sentence_found_through_a_part_that_states_the_claim_blocks_a_refutation(models):
+    compound(models, part_relevance={FLAT: {"round": 0.9}, DOME: {"has a dome": 0.55}},
+             nli={"round": REFUTE, "has a dome": SUPPORT}, part_nli={FLAT: {"round": REFUTE}})
+    assert page_stances(COMPOUND, [("", "The Earth is round. It is flat and has a dome.")]) == [("neutral", None)]
+
+
+def test_a_part_the_page_also_states_is_not_refuted(models):
+    compound(models, part_relevance={FLAT: {"round": 0.9, "looks flat": 0.8}},
+             nli={"round": REFUTE}, part_nli={FLAT: {"round": REFUTE, "looks flat": SUPPORT}})
+    assert page_stances(COMPOUND, [("", "The Earth is round. The Earth looks flat.")]) == [("neutral", None)]
+
+
+def test_support_for_the_parts_is_not_support_for_the_claim(models):
+    compound(models, part_relevance={FLAT: {"flat": 0.9}, DOME: {"dome": 0.9}},
+             nli={"flat": SUPPORT, "dome": SUPPORT}, part_nli={FLAT: {"flat": SUPPORT}, DOME: {"dome": SUPPORT}})
+    assert page_stances(COMPOUND, [("", "The ground is flat here. The dome is above us.")]) == [("neutral", None)]
+
+
+def test_support_for_the_whole_claim_survives_a_split(models):
+    compound(models, relevance={"flat and": 0.9}, nli={"flat and": SUPPORT})
+    assert page_stances(COMPOUND, [("", "It is flat and has a dome.")]) == [("supports", 0.9)]
+
+
+def test_a_sentence_that_contradicts_the_claim_but_no_part_still_blocks_support(models):
+    compound(models, relevance={"flat and": 0.9, "round": 0.8}, nli={"flat and": SUPPORT, "round": REFUTE})
+    assert page_stances(COMPOUND, [("", "It is flat and has a dome. The Earth is round.")]) == [("neutral", None)]
+
+
+def test_a_page_that_supports_the_claim_and_refutes_a_part_is_neutral(models):
+    compound(models, relevance={"flat and": 0.9}, part_relevance={DOME: {"No dome": 0.9}},
+             nli={"flat and": SUPPORT, "No dome": REFUTE}, part_nli={DOME: {"No dome": REFUTE}})
+    assert page_stances(COMPOUND, [("", "It is flat and has a dome. No dome was ever found.")]) == [("neutral", None)]
+
+
+def test_a_denied_cause_still_refutes_the_claim(models):
+    # The page agrees that the bridge collapsed. The part does not cover the claim, so it cannot veto the refutation.
+    part = "The bridge collapsed."
+    models.split = ClaimParts((part,), cover_claim=False)
+    models.relevance, models.nli = {"not an earthquake": 0.9}, {"not an earthquake": REFUTE}
+    models.part_nli = {part: {"not an earthquake": SUPPORT}}
+    assert page_stances("The bridge collapsed because of an earthquake.",
+                        [("", "Rust, not an earthquake, brought it down.")]) == [("refutes", 0.9)]
+
+
+def test_a_sentence_only_close_to_the_effect_must_contradict_it_too(models):
+    part = "The bridge collapsed."
+    models.split = ClaimParts((part,), cover_claim=False)
+    models.part_relevance, models.nli = {part: {"bridge": 0.7}}, {"bridge": REFUTE}
+    page = [("", "The bridge has two lanes.")]
+    assert page_stances("The bridge collapsed because of an earthquake.", page) == [("neutral", None)]
+    models.part_nli = {part: {"bridge": REFUTE}}
+    assert page_stances("The bridge collapsed because of an earthquake.", page) == [("refutes", 0.9)]
+
+
+def test_the_parts_have_a_lower_relevance_floor(models, monkeypatch):
+    monkeypatch.setattr(stance.settings, "stance_min_relevance", 0.7)
+    compound(models, part_relevance={FLAT: {"above": 0.61, "below": 0.59}})
+    page_stances(COMPOUND, [("", "This one is above. This one is below.")])
+    assert [p for p, _ in models.pairs] == ["This one is above."]
+
+
+def test_parts_are_judged_only_when_a_sentence_contradicts_the_claim(models):
+    compound(models, relevance={"round": 0.9}, part_relevance={FLAT: {"round": 0.9}, DOME: {"round": 0.9}})
+    page_stances(COMPOUND, [("Is it round?  A study", "")])
+    assert models.pairs == [("Is it round?  A study", COMPOUND)]
+
+
+def test_the_work_for_a_compound_claim_is_bounded(models):
+    compound(models, relevance={"alpha": 0.9}, part_relevance={FLAT: {"beta": 0.9}, DOME: {"gamma": 0.9}},
+             nli={"Sentence": REFUTE})
+    text = " ".join(f"Sentence {word} number {i}." for word in ("alpha", "beta", "gamma") for i in range(6))
+    page_stances(COMPOUND, [("", text)])
+    # 3 sentences each for the claim and its two parts, then every part against its own 3 and the claim's 3.
+    assert len(models.pairs) == len(set(models.pairs)) == 9 + 2 * 6
 
 
 # --- real local models (uv run pytest -m live tests/test_stance.py) ---------------------------------
@@ -266,10 +383,20 @@ BODY = ("The committee reviewed studies published over the past fifteen years. I
     ("Vaccines cause autism in children due to cellular heavy metal poisoning.",
      "Fact Checked: Vaccines: Safe and Effective, No Link to Autism",
      "Your browser is out of date. Your cart is empty. Loading your order subtotal. " + BODY, "refutes"),
-    # Known miss: this headline refutes at 0.99, but its similarity to the long claim (0.57) is under the floor.
-    pytest.param("Vaccines cause autism in children due to cellular heavy metal poisoning.",
-                 "WHO expert group’s new analysis reaffirms there is no link between vaccines and autism", BODY, "refutes",
-                 marks=pytest.mark.xfail(strict=True, reason="long claims lower the similarity of short rebuttals")),
+    # 0.57 similar to the long claim, under the floor; 0.72 to "Vaccines cause autism in children."
+    ("Vaccines cause autism in children due to cellular heavy metal poisoning.",
+     "WHO expert group’s new analysis reaffirms there is no link between vaccines and autism", BODY, "refutes"),
+    # claim-003 against the two recorded pages it lost: real headlines, reworded text.
+    ("The Earth is completely flat and encased in a giant dome surrounded by ice walls.",
+     "5 ways we can prove Earth is round, not flat | BBC Sky at Night Magazine",
+     "Subscribe today. Astronomers have known for thousands of years that Earth is a globe. You can repeat their tests at home.", "refutes"),
+    ("The Earth is completely flat and encased in a giant dome surrounded by ice walls.", "Spherical Earth - Wikipedia",
+     "The spherical Earth is the approximation of the shape of the Earth as a sphere. Greek astronomers calculated its "
+     "circumference in the 3rd century BC.", "refutes"),
+    # True compound claims: a page about one half must not refute the whole.
+    ("Alaska was purchased from Russia in 1867 and became the 49th US state in 1959.", "Purchase of Alaska, 1867 - Office of the Historian",
+     "The purchase of Alaska in 1867 marked the end of Russian efforts to expand trade to the Pacific coast of North America. "
+     "Russia offered to sell Alaska to the United States in 1859.", "neutral"),
     # A page that repeats a claim, or only names its topic, does not support it.
     ("Airport body scanners cause skin cancer.", "Viral post about airport scanners gets the science wrong",
      "A post shared thousands of times says airport body scanners cause skin cancer. Radiologists we spoke to dismissed it. "

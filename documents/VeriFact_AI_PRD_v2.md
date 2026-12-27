@@ -172,7 +172,7 @@ Where all weights satisfy Σwi = 1.0 and w1 ≥ 0.4 (fact-check match is always 
 - Counts only reputable sources whose text *supports* the claim, as judged by a local NLI
   model (premise = each of the up to 3 page sentences most similar to the claim, title included;
   hypothesis = claim; probability ≥ 0.6, in a sentence of the text, again when read
-  with its neighbours, and no sentence on the opposite side)
+  with its neighbours, and no sentence on the opposite side). Support for one part of a compound claim does not count
 - Each supporting reputable source adds its search relevance; 5 fully relevant supporting sources = 1.0
 - 0.0 = no supporting reputable source (coverage that refutes or merely mentions the claim adds nothing)
 - Fact-check sites (the claim-review domains) are excluded: they are the Fact-Check agent's evidence
